@@ -40,9 +40,12 @@ bool s_autoForced = true;  // revealing models with no saved outfit get a dresse
 std::set<uint64_t> g_autoFailed;  // donor models whose looks wouldn't go on another model
 
 // A dressed street model of the same gender and body type, picked the same way every time.
+std::map<uint64_t, bool> g_modelFemale;  // story characters (cs_..., ig_...): the name doesn't say, the game does
 uint64_t forcedSource(uint64_t model, int skip = 0) {
     const std::string name = nameOf(model);
-    std::vector<uint64_t>& pool = femaleName(name) ? g_clothedF : g_clothedM;
+    auto gf = g_modelFemale.find(model);
+    const bool female = femaleName(name) || (gf != g_modelFemale.end() && gf->second);
+    std::vector<uint64_t>& pool = female ? g_clothedF : g_clothedM;
     if (pool.empty()) return 0;
     const std::string type = bodyType(name);
     std::vector<uint64_t> same;
@@ -66,6 +69,19 @@ struct Dressing {
 std::vector<Dressing> g_dressing;
 std::set<uint64_t> g_seenModels;
 int g_outfitsOn = 0;
+
+// Every ped the game has (cutscene actors too), from ViceHook 0.14+'s worldGetAll; looked up at run time so an older
+// ViceHook still loads the mod (then only the peds near the player are seen).
+typedef int (*WorldGetAllFn)(int, Entity*, int);
+WorldGetAllFn worldGetAllFn() {
+    static bool looked = false;
+    static WorldGetAllFn f = nullptr;
+    if (!looked) { looked = true; HMODULE h = GetModuleHandleA("ViceHook.dll"); if (h) f = (WorldGetAllFn)GetProcAddress(h, "worldGetAll"); }
+    return f;
+}
+struct EntLess { bool operator()(const Entity& x, const Entity& y) const { return x.a != y.a ? x.a < y.a : x.b < y.b; } };
+std::map<Entity, double, EntLess> g_judgeAt;  // per ped: when to look at its clothes again (any NPC can undress, a cutscene, a script)
+int g_caught = 0;
 
 uint32_t clothesSig(const Entity& e) {
     const uint64_t ped = game::resolve(e);
@@ -239,19 +255,31 @@ void drawStudio() {
 double g_outfitScanAt = 0;
 void tickOutfits() {
     if (g_now >= g_outfitScanAt) {
-        g_outfitScanAt = g_now + 0.5;
+        g_outfitScanAt = g_now + 0.25;
         std::vector<Entity> raw;
         const Ped self = me();
-        scanManaged([&](Any b) { PED::GET_PED_NEARBY_PEDS(self, b, -1); }, raw, 64);
-        const Vector3 c = pos(self);
+        if (WorldGetAllFn all = worldGetAllFn()) {
+            raw.resize(512);
+            const int n = all(0 /* VH_WORLD_PEDS */, raw.data(), 512);
+            if (n >= 0) raw.resize(std::min(n, 512)); else raw.clear();
+        }
+        if (raw.empty()) scanManaged([&](Any b) { PED::GET_PED_NEARBY_PEDS(self, b, -1); }, raw, 64);
+        const Vector3 c = pos(self), cam = CAM::GET_FINAL_RENDERED_CAM_COORD();
         const float range = kRanges[std::max(0, std::min(2, s_modestyRange))];
+        int judges = 48;  // clothes checks per scan (cheap memory reads), so a crowd can't cost FPS
+        if (g_judgeAt.size() > 3000) g_judgeAt.clear();
         for (const Entity& e : raw) {
             if (e == self || (g_studio && e == g_stPed) || !ENTITY::DOES_ENTITY_EXIST(e) || !ENTITY::IS_ENTITY_A_PED(e) || PED::IS_PED_A_PLAYER(e)) continue;
-            if (len(sub(pos(e), c)) > range) continue;
+            const Vector3 p = pos(e);
+            if (std::min(len(sub(p, c)), len(sub(p, cam))) > range) continue;  // near the player or near the camera (cutscenes)
             Dressing* found = nullptr;
             for (Dressing& d : g_dressing) if (d.e == e) { found = &d; break; }
             if (found) { found->seen = g_now; continue; }
             const uint64_t model = vh::invoke<uint64_t>(game::kGetEntityModel, e);
+            if (!g_modelFemale.count(model)) {
+                const std::string nm = nameOf(model);
+                g_modelFemale[model] = femaleName(nm) || (nm.find("_m_") == std::string::npos && !PED::IS_PED_MALE(e));
+            }
             OutfitRule r;
             Dressing d;
             d.e = e;
@@ -277,7 +305,28 @@ void tickOutfits() {
                 d.look = 0;
                 d.auto_ = true;
                 if (!d.src) continue;
-            } else continue;
+            } else {
+                // a type that's usually dressed: still look at this one's clothes now and then (a cutscene can undress anyone)
+                if (!s_autoForced || judges <= 0) continue;
+                auto it = g_judgeAt.find(e);
+                if (it != g_judgeAt.end() && g_now < it->second) continue;
+                g_judgeAt[e] = g_now + 0.75;
+                --judges;
+                const uint64_t ped = game::resolve(e);
+                const uint64_t meta = ped ? game::metaOf(ped) : 0;
+                uint32_t cats[64];
+                const int n = meta ? game::categories(meta, cats, 64) : -1;
+                if (n < 0) continue;
+                const Verdict v = judge(cats, n);
+                if (!(v.naked || v.revealing)) continue;
+                if (!s_modestyMen && nameOf(model).find("_m_") != std::string::npos && !v.naked) continue;
+                d.src = forcedSource(model);
+                d.look = 0;
+                d.auto_ = true;
+                if (!d.src) continue;
+                ++g_caught;
+                logLine("outfits: %s is undressed (cutscene or script), dressing", nameOf(model).c_str());
+            }
             g_dressing.push_back(d);
         }
         for (size_t i = 0; i < g_dressing.size();) {
@@ -295,7 +344,7 @@ void tickOutfits() {
         }
         if (d.state == 2) {  // on: catch a cutscene or a script changing the clothes back
             if (g_now < d.recheck) continue;
-            d.recheck = g_now + 3.0;
+            d.recheck = g_now + 0.75;
             const uint32_t s = clothesSig(d.e);
             if (!d.sig) d.sig = s;
             else if (s && s != d.sig) { d.state = 0; logLine("outfits: %s changed clothes, dressing again", nameOf(d.model).c_str()); }
