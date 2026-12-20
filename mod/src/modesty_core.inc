@@ -404,7 +404,10 @@ bool revealingName(const std::string& n) {
 void loadModels() {
     FILE* f = fopen((g_dir + "Modesty6\\peds.txt").c_str(), "r");
     if (!f) f = fopen((g_dir + "Kerosene\\peds.txt").c_str(), "r");
-    const std::vector<std::string> extra = splitList(g_ini.count("models.extra") ? g_ini["models.extra"] : "");
+    std::vector<std::string> extra = splitList(g_ini.count("models.extra") ? g_ini["models.extra"] : "");
+    // story characters with revealing scenes the clothes check can't read (Raina in Safe Word / Dirty Work): always dressed.
+    // models.allow in the ini turns one off.
+    for (const char* n : {"cs_raina_koleva"}) if (std::find(extra.begin(), extra.end(), n) == extra.end()) extra.push_back(n);
     const std::vector<std::string> allow = splitList(g_ini.count("models.allow") ? g_ini["models.allow"] : "");
     auto has = [](const std::vector<std::string>& v, const std::string& n) { return std::find(v.begin(), v.end(), n) != v.end(); };
     int nReveal = 0;

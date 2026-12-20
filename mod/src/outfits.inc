@@ -318,6 +318,15 @@ void tickOutfits() {
                 const int n = meta ? game::categories(meta, cats, 64) : -1;
                 if (n < 0) continue;
                 const Verdict v = judge(cats, n);
+                if (nameOf(model).rfind("cs_", 0) == 0) {  // story characters: log what they wear when it changes (to learn new clothing types)
+                    static std::map<uint64_t, uint32_t> last;
+                    if (last[model] != v.sig && last.size() < 400) {
+                        last[model] = v.sig;
+                        std::string list;
+                        for (int i = 0; i < n; ++i) { char b[12]; snprintf(b, sizeof b, " %08X", cats[i]); list += b; }
+                        logLine("clothes: %s%s%s", nameOf(model).c_str(), v.naked || v.revealing ? " (revealing)" : "", list.c_str());
+                    }
+                }
                 if (!(v.naked || v.revealing)) continue;
                 if (!s_modestyMen && nameOf(model).find("_m_") != std::string::npos && !v.naked) continue;
                 d.src = forcedSource(model);
