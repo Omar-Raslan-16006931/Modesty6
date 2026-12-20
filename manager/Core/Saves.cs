@@ -157,31 +157,48 @@ public static class Saves
         return h.ToString("x16");
     }
 
+    static string FreeSlot(string dir)
+    {
+        var used = Directory.GetDirectories(dir, "SARC*~*").Select(d => Path.GetFileName(d).Split('~')[0]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < 15; i++) { var n = $"SARC{i:D4}"; if (!used.Contains(n)) return n; }
+        throw new IOException("every save slot is full: delete one in the game first");
+    }
+
+    static void FixManifest(string dest, string fromName, string target)
+    {
+        // the manifest names the container: SARC#### -> the new name (same length)
+        var man = Path.Combine(dest, "manifest");
+        if (!File.Exists(man)) return;
+        var b = File.ReadAllBytes(man);
+        var a = Encoding.ASCII.GetBytes(fromName);
+        var t = Encoding.ASCII.GetBytes(target);
+        for (int i = 0; i + a.Length <= b.Length; i++)
+            if (b.AsSpan(i, a.Length).SequenceEqual(a)) t.CopyTo(b, i);
+        File.WriteAllBytes(man, b);
+    }
+
     /// Copies a slot into the first free slot (Slot 1..15). Returns the new slot's name.
     public static string Duplicate(string data, SaveSlot from)
     {
         var dir = SlotsDir(data) ?? throw new IOException("no saves found");
-        var used = Directory.GetDirectories(dir, "SARC*~*").Select(d => Path.GetFileName(d).Split('~')[0]).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        string target = null;
-        for (int i = 0; i < 15 && target == null; i++)
-        {
-            var n = $"SARC{i:D4}";
-            if (!used.Contains(n)) target = n;
-        }
-        if (target == null) throw new IOException("every save slot is full: delete one in the game first");
+        var target = FreeSlot(dir);
         var dest = Path.Combine(dir, $"{target}~{Fnv64(target)}", "v1");
         CopyTree(from.VersionDir, dest);
-        // the manifest names the container: SARC#### -> the new name (same length)
-        var man = Path.Combine(dest, "manifest");
-        if (File.Exists(man))
-        {
-            var b = File.ReadAllBytes(man);
-            var a = Encoding.ASCII.GetBytes(from.Name);
-            var t = Encoding.ASCII.GetBytes(target);
-            for (int i = 0; i + a.Length <= b.Length; i++)
-                if (b.AsSpan(i, a.Length).SequenceEqual(a)) t.CopyTo(b, i);
-            File.WriteAllBytes(man, b);
-        }
+        FixManifest(dest, from.Name, target);
+        return target;
+    }
+
+    /// Writes an edited story save (blobs 0 and 1) into the first free slot, with the source slot's manifest. Returns the slot name.
+    public static string WriteNew(string data, SaveSlot from, byte[] b0, byte[] b1)
+    {
+        var dir = SlotsDir(data) ?? throw new IOException("no saves found");
+        var target = FreeSlot(dir);
+        var dest = Path.Combine(dir, $"{target}~{Fnv64(target)}", "v1");
+        Directory.CreateDirectory(dest);
+        File.WriteAllBytes(Path.Combine(dest, "0"), b0);
+        File.WriteAllBytes(Path.Combine(dest, "1"), b1);
+        var man = Path.Combine(from.VersionDir, "manifest");
+        if (File.Exists(man)) { File.Copy(man, Path.Combine(dest, "manifest"), true); FixManifest(dest, from.Name, target); }
         return target;
     }
 

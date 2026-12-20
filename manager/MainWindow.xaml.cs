@@ -435,41 +435,97 @@ public partial class MainWindow : Window
             Saves.BackupNow(DataDir);
             var to = Saves.Duplicate(DataDir, slot);
             var n = int.Parse(to[4..]) + 1;
-            Status($"{slot.Title} copied to Slot {n}. Load it in game, or edit it with Save Garage.");
+            Status($"{slot.Title} copied to Slot {n}.");
         }
         catch (Exception ex) { Warn("Couldn't duplicate: " + ex.Message); }
         LoadSaves();
     }
-    void SaveEditor_Click(object sender, RoutedEventArgs e)
+    // ---------------------------------------------------------------- Story progress (built-in engine)
+    readonly StoryEngine _engine = new();
+    SaveSlot _storySlot;
+    StoryList _story;
+    int _chapter = 1;
+    bool _busy;
+
+    async Task<bool> EngineReady()
     {
-        if (DataDir == null) { Warn("No saves found yet."); return; }
-        var title = Directory.GetDirectories(DataDir).FirstOrDefault(d => Directory.Exists(Path.Combine(d, "saves")));
-        try { if (title != null) Clipboard.SetText(title); } catch { }
-        Open("https://projects.ethanaldrich.net/gta6-save-editor/editor.html");
-        MessageBox.Show(this,
-            "The save editor opens in your browser (it runs on your PC, nothing gets uploaded). Use Chrome or Edge.\n\n" +
-            "1. Pick the larp / VODKA option and open your saves folder (its path is copied, just paste it):\n   " + (title ?? "(not found)") + "\n" +
-            "2. Pick the slot you duplicated.\n" +
-            "3. Story: skip to any chapter or mission, or go back. Change money and more if you want.\n" +
-            "4. Click \"Open saves folder to write back\" (or download and unzip it into that same folder).\n\n" +
-            "Your saves are backed up when you Duplicate; Restore is under Backups.",
-            "Change story / money");
-    }
-    void SaveGarage_Click(object sender, RoutedEventArgs e)
-    {
-        var exe = Saves.FindSaveGarage();
-        var folder = Saves.SlotsDir(DataDir);
-        if (exe != null) Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true });
-        else Open("https://github.com/NotHGM/save-garage/releases/latest");
-        if (DataDir != null)
+        try { await _engine.StartAsync(new System.Windows.Interop.WindowInteropHelper(this).Handle); return true; }
+        catch (Exception ex)
         {
-            var title = Directory.GetDirectories(DataDir).FirstOrDefault(d => Directory.Exists(Path.Combine(d, "saves")));
-            try { if (title != null) Clipboard.SetText(title); } catch { }
-            MessageBox.Show(this,
-                "In Save Garage pick the VIctory / Whiplash option and open this folder (its path is copied, just paste it):\n\n" + (title ?? "(not found)") +
-                "\n\nEdit what you want, save, then load that slot in game. Your saves were backed up here first if you used Duplicate.",
-                "Edit with Save Garage");
+            Warn("The story engine couldn't start: " + ex.Message + "\n\nIt needs Microsoft Edge WebView2 Runtime (already on most Windows 10/11 PCs). Get it from: https://go.microsoft.com/fwlink/p/?LinkId=2124703");
+            return false;
         }
+    }
+
+    async void Story_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).Tag is not SaveSlot slot || _busy) return;
+        _busy = true; Progress.Visibility = Visibility.Visible; Progress.IsIndeterminate = true;
+        try
+        {
+            Status("Reading the story in " + slot.Title + "…");
+            if (!await EngineReady()) return;
+            _story = await _engine.ListAsync(slot.VersionDir);
+            _storySlot = slot;
+            var done = _story.Missions.Where(m => m.Done).ToList();
+            _chapter = done.Count == _story.Missions.Count ? 1 : (_story.Missions.FirstOrDefault(m => !m.Done)?.Chapter ?? 1);
+            StoryTitle.Text = "Story progress · from " + slot.Title;
+            StoryInfo.Text = $"This save: {_story.Label} ({done.Count} of {_story.Missions.Count} story missions done). Pick a mission: you'll start right before it, in a new save slot.";
+            BuildChapters();
+            StoryPanel.Visibility = Visibility.Visible;
+            StoryPanel.BringIntoView();
+            Status("Pick a chapter and a mission");
+        }
+        catch (Exception ex) { Warn("Couldn't read this save's story: " + ex.Message); }
+        finally { _busy = false; Progress.IsIndeterminate = false; Progress.Visibility = Visibility.Collapsed; }
+    }
+
+    void BuildChapters()
+    {
+        ChapterBar.Children.Clear();
+        foreach (var (n, title) in _story.Chapters)
+        {
+            var rb = new RadioButton { Style = (Style)FindResource("Seg"), Content = $"{n}. {title}", GroupName = "chap", Tag = n, IsChecked = n == _chapter, Margin = new Thickness(0, 0, 6, 6) };
+            rb.Checked += (s, _) => { _chapter = (int)((RadioButton)s).Tag; ShowChapter(); };
+            ChapterBar.Children.Add(rb);
+        }
+        ShowChapter();
+    }
+
+    void ShowChapter()
+    {
+        MissionList.ItemsSource = _story.Missions.Where(m => m.Chapter == _chapter && m.State != "cut off").ToList();
+        ChapterStartBtn.Visibility = _chapter > 1 ? Visibility.Visible : Visibility.Collapsed;
+        ChapterStartBtn.Content = $"Start of chapter {_chapter}";
+    }
+
+    void StoryClose_Click(object sender, RoutedEventArgs e) => StoryPanel.Visibility = Visibility.Collapsed;
+    void Mission_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).Tag is StoryMission m) _ = MakeStory(m.Node, m.Title);
+    }
+    void ChapterStart_Click(object sender, RoutedEventArgs e) => _ = MakeStory("chapter " + _chapter, "the start of chapter " + _chapter);
+
+    async Task MakeStory(string target, string what)
+    {
+        if (_busy || _storySlot == null || DataDir == null) return;
+        if (Installer.FilesInUse(Mods)) { Warn("Close the game first, then try again."); return; }
+        if (!Ask($"Make a NEW save at {what}?\n\n{_storySlot.Title} and your other saves stay the same. Your saves get backed up first.")) return;
+        _busy = true; Progress.Visibility = Visibility.Visible; Progress.IsIndeterminate = true;
+        try
+        {
+            Status("Backing up your saves…");
+            await Task.Run(() => Saves.BackupNow(DataDir));
+            Status($"Moving the story to {what}… (takes a few seconds)");
+            var r = await _engine.MakeAsync(_storySlot.VersionDir, target);
+            var slot = Saves.WriteNew(DataDir, _storySlot, r.B0, r.B1);
+            var n = int.Parse(slot[4..]) + 1;
+            LoadSaves();
+            Status($"Done: new save in Slot {n}, right before {what}");
+            MessageBox.Show(this, $"New save made in Slot {n}.\n\nStart the game, open Load Game and pick the newest save (\"{r.Label}\"). You'll be right before {what}.\n\nNote: going to an earlier mission puts the story flow back. Money, cars and items stay as they were.", "Story progress");
+        }
+        catch (Exception ex) { Warn("Couldn't make that save: " + ex.Message); Status("Nothing was changed"); }
+        finally { _busy = false; Progress.IsIndeterminate = false; Progress.Visibility = Visibility.Collapsed; }
     }
     void OpenSaves_Click(object sender, RoutedEventArgs e) { var d = Saves.SlotsDir(DataDir) ?? DataDir; if (d != null) Open(d); }
     void OpenBackups_Click(object sender, RoutedEventArgs e)

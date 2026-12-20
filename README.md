@@ -24,6 +24,7 @@ The Manager checks for updates every time it opens and updates itself.
 ## The Manager
 - Install / update / uninstall Modesty 6 · install ViceHook from its official GitHub (recommended or latest), undo
 - Settings (Modesty, auto-dress, range, keybinds, invincibility…) · saved outfits list · turn mods on/off
+- Story progress: pick any mission (back or ahead) and get a new save slot right before it, built in, no other apps
 - Save backups and restore · open logs · Play button · auto update
 
 > Single-player only. Never use mods online.
@@ -34,6 +35,8 @@ The Manager checks for updates every time it opens and updates itself.
 - Releases: change `VERSION`, push to `main`; GitHub Actions builds and publishes.
 
 ## Credits
+
+- [gta6-save-editor](https://github.com/0x000NULL/gta6-save-editor) by Ethan Aldrich (MIT): the story engine behind Story progress (save format, signer and story skip), bundled in `manager/engine` with its license.
 - [ViceHook](https://github.com/0x000NULL/vicehook) by 0x000NULL (MIT): the script hook; its SDK headers are in `mod/sdk`.
 - [Kerosene](https://github.com/ACDevkit/Kerosene) by ACDevkit (MIT): the game's clothing routines this mod calls were
   found and documented there; the NPC, vehicle and place lists in `data/` come from it.

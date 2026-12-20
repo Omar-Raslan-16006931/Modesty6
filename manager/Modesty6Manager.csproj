@@ -11,7 +11,7 @@
     <RootNamespace>Modesty6Manager</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>6.10.1</Version>
+    <Version>6.11.0</Version>
     <Product>Modesty 6 Manager</Product>
 
     <!-- one self-contained .exe, no .NET install needed -->
@@ -30,6 +30,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Resource Include="app.ico" />
   </ItemGroup>
 
@@ -39,6 +43,7 @@
     <EmbeddedResource Include="..\data\peds.txt" LogicalName="peds.txt" />
     <EmbeddedResource Include="..\data\vehicles.txt" LogicalName="vehicles.txt" />
     <EmbeddedResource Include="..\data\locations.txt" LogicalName="locations.txt" />
+    <EmbeddedResource Include="engine\engine.html" LogicalName="engine.html" />
   </ItemGroup>
 
 </Project>
