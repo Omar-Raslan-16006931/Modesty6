@@ -94,6 +94,8 @@ std::string layerDataDir() {
     if (!up.empty() && (up.back() == '\\' || up.back() == '/')) up.pop_back();
     const size_t sl = up.find_last_of("\\/");
     if (sl != std::string::npos && dirExists(up.substr(0, sl) + "\\data")) return up.substr(0, sl) + "\\data";
+    d = envStr("APPDATA") + "\\app.skuza.vodka\\data";  // VODKA's launcher keeps saves here
+    if (dirExists(d)) return d;
     d = envStr("LOCALAPPDATA") + "\\larp\\data";
     return dirExists(d) ? d : "";
 }
@@ -133,6 +135,8 @@ std::string backupSaves() {
         if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || nm == "." || nm == "..") continue;
         if (low.find("save") != std::string::npos || low.find("user") != std::string::npos)
             files += copyTree(data + "\\" + nm, dest + "\\" + nm);
+        else if (dirExists(data + "\\" + nm + "\\saves"))  // VODKA: data\<title id>\saves
+            files += copyTree(data + "\\" + nm + "\\saves", dest + "\\" + nm + "\\saves");
     } while (FindNextFileA(h, &fd));
     FindClose(h);
     logLine("replay: %d save files backed up to %s", files, dest.c_str());

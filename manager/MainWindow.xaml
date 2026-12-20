@@ -250,9 +250,34 @@
           <!-- SAVES -->
           <StackPanel x:Name="PageSaves" Visibility="Collapsed">
             <TextBlock Style="{StaticResource H1}" Text="Saves"/>
-            <TextBlock x:Name="SavesInfo" Style="{StaticResource Sub}" Margin="0,0,0,14" Text="…"/>
-            <WrapPanel Margin="0,0,0,14">
-              <Button Style="{StaticResource Primary}" Content="Back up now" Click="BackupNow_Click"/>
+            <TextBlock Style="{StaticResource Sub}" Margin="0,0,0,16" Text="Duplicate a save to a free slot, then change it however you want with Save Garage. Do it with the game closed."/>
+
+            <TextBlock Style="{StaticResource CardTitle}" Text="Your save slots" Margin="0,0,0,8"/>
+            <TextBlock x:Name="SlotEmpty" Style="{StaticResource Sub}" Text="No saves found yet. Play and save once." Visibility="Collapsed" Margin="0,0,0,8"/>
+            <ItemsControl x:Name="SlotList">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Style="{StaticResource CardBox}" Padding="14,10" Margin="0,0,0,8">
+                    <DockPanel>
+                      <Button DockPanel.Dock="Right" Content="Duplicate" Padding="12,5" Margin="0" Tag="{Binding}" Click="Duplicate_Click" VerticalAlignment="Center"/>
+                      <StackPanel>
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
+                        <TextBlock Style="{StaticResource Sub}" FontSize="12" Text="{Binding Detail}"/>
+                      </StackPanel>
+                    </DockPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <WrapPanel Margin="0,6,0,22">
+              <Button Style="{StaticResource Primary}" Content="Edit with Save Garage" Click="SaveGarage_Click"/>
+              <Button Content="Open saves folder" Click="OpenSaves_Click"/>
+            </WrapPanel>
+
+            <TextBlock Style="{StaticResource CardTitle}" Text="Backups" Margin="0,0,0,4"/>
+            <TextBlock x:Name="SavesInfo" Style="{StaticResource Sub}" Margin="0,0,0,10" Text="…"/>
+            <WrapPanel Margin="0,0,0,12">
+              <Button Content="Back up now" Click="BackupNow_Click"/>
               <Button Content="Open backups folder" Click="OpenBackups_Click"/>
             </WrapPanel>
             <TextBlock x:Name="SaveEmpty" Style="{StaticResource Sub}" Text="No backups yet." Visibility="Collapsed"/>

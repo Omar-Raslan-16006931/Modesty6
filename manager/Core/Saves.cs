@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text;
 
 namespace Modesty6Manager.Core;
 
@@ -7,10 +8,19 @@ public record SaveBackup(string Name, string Path, DateTime When, int Files)
     public string Label => $"{When:yyyy-MM-dd  HH:mm:ss}   ({Files} files)";
 }
 
-/// Backups of the layer's save folders (the same place the mod's Mission Replay backs up to).
+/// One story save slot (a GDK container: SARC0000~&lt;fnv64 of the name&gt;\vN\{0,1,manifest}).
+public record SaveSlot(string Name, string Dir, string VersionDir, string Mission, DateTime When)
+{
+    public int Number => int.TryParse(Name.Length > 4 ? Name[4..] : "", out var n) ? n : -1;
+    public string Title => Number == 15 ? "Autosave" : $"Slot {Number + 1}";
+    public string Detail => $"{(string.IsNullOrEmpty(Mission) ? "Story save" : Mission)}  ·  {When:yyyy-MM-dd HH:mm}";
+}
+
+/// Save folders of the layer: backups, slots, duplicating a slot.
 public static class Saves
 {
-    /// The layer's data folder: LARP_DATA_DIR, a data folder beside the layer (portable), else %LOCALAPPDATA%\larp\data.
+    /// The layer's data folder: LARP_DATA_DIR, a data folder beside the layer, VODKA's %APPDATA%\app.skuza.vodka\data,
+    /// else %LOCALAPPDATA%\larp\data.
     public static string DataDir(string modsFolder)
     {
         var env = Environment.GetEnvironmentVariable("LARP_DATA_DIR");
@@ -21,16 +31,23 @@ public static class Saves
             if (Directory.Exists(beside)) return beside;
         }
         catch { }
+        var vodka = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "app.skuza.vodka", "data");
+        if (Directory.Exists(vodka)) return vodka;
         var local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "larp", "data");
         return Directory.Exists(local) ? local : null;
     }
 
-    static IEnumerable<string> SaveFolders(string data) =>
-        Directory.GetDirectories(data).Where(d =>
+    /// Folders to back up, relative to the data folder: "...save..." folders, or &lt;title id&gt;\saves (VODKA).
+    static IEnumerable<string> SaveFolders(string data)
+    {
+        foreach (var d in Directory.GetDirectories(data))
         {
-            var n = Path.GetFileName(d).ToLowerInvariant();
-            return n.Contains("save") || n.Contains("user");
-        });
+            var n = Path.GetFileName(d);
+            var low = n.ToLowerInvariant();
+            if (low.Contains("save") || low.Contains("user")) yield return n;
+            else if (Directory.Exists(Path.Combine(d, "saves"))) yield return Path.Combine(n, "saves");
+        }
+    }
 
     public static string BackupRoot(string data) => Path.GetFullPath(Path.Combine(data, "..", "Modesty6-save-backups"));
 
@@ -40,6 +57,7 @@ public static class Saves
         if (root == null || !Directory.Exists(root)) return new();
         return new DirectoryInfo(root).GetDirectories()
             .Select(d => new SaveBackup(d.Name, d.FullName, d.CreationTime, d.EnumerateFiles("*", SearchOption.AllDirectories).Count()))
+            .Where(b => b.Files > 0)
             .OrderByDescending(b => b.When).ToList();
     }
 
@@ -56,7 +74,7 @@ public static class Saves
     {
         var dest = Path.Combine(BackupRoot(data), DateTime.Now.ToString("yyyyMMdd-HHmmss"));
         int n = 0;
-        foreach (var d in SaveFolders(data)) n += CopyTree(d, Path.Combine(dest, Path.GetFileName(d)));
+        foreach (var rel in SaveFolders(data)) n += CopyTree(Path.Combine(data, rel), Path.Combine(dest, rel));
         if (n == 0) { if (Directory.Exists(dest)) Directory.Delete(dest, true); throw new IOException("no save folders found in " + data); }
         return new SaveBackup(Path.GetFileName(dest), dest, DateTime.Now, n);
     }
@@ -67,5 +85,123 @@ public static class Saves
         BackupNow(data);
         foreach (var d in Directory.GetDirectories(b.Path))
             CopyTree(d, Path.Combine(data, Path.GetFileName(d)));
+    }
+
+    // ---------------------------------------------------------------- slots
+    /// Folder holding the SARC#### containers (data\&lt;title&gt;\saves\&lt;user&gt;\&lt;container set&gt;), or null.
+    public static string SlotsDir(string data)
+    {
+        if (data == null) return null;
+        try
+        {
+            foreach (var title in Directory.GetDirectories(data))
+            {
+                var saves = Path.Combine(title, "saves");
+                if (!Directory.Exists(saves)) continue;
+                foreach (var user in Directory.GetDirectories(saves))
+                {
+                    if (Path.GetFileName(user).Contains("backup", StringComparison.OrdinalIgnoreCase)) continue;
+                    foreach (var set in Directory.GetDirectories(user))
+                        if (Directory.GetDirectories(set, "SARC*~*").Length > 0) return set;
+                }
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    static string LatestVersion(string container) =>
+        Directory.GetDirectories(container, "v*")
+            .Select(d => (d, n: int.TryParse(Path.GetFileName(d)[1..], out var x) ? x : -1))
+            .Where(t => t.n >= 0 && File.Exists(Path.Combine(t.d, "0")))
+            .OrderByDescending(t => t.n).Select(t => t.d).FirstOrDefault();
+
+    /// The mission name the game writes into the save header (UTF-16).
+    static string MissionName(string versionDir)
+    {
+        try
+        {
+            var b = File.ReadAllBytes(Path.Combine(versionDir, "1"));
+            for (int i = 0; i + 8 < b.Length; i += 2)
+            {
+                var sb = new StringBuilder();
+                int j = i;
+                while (j + 1 < b.Length && b[j + 1] == 0 && b[j] >= 0x20 && b[j] < 0x7F) { sb.Append((char)b[j]); j += 2; }
+                if (sb.Length >= 4) return sb.ToString();
+            }
+        }
+        catch { }
+        return "";
+    }
+
+    public static List<SaveSlot> Slots(string data)
+    {
+        var dir = SlotsDir(data);
+        if (dir == null) return new();
+        var list = new List<SaveSlot>();
+        foreach (var c in Directory.GetDirectories(dir, "SARC*~*"))
+        {
+            var name = Path.GetFileName(c).Split('~')[0];
+            var v = LatestVersion(c);
+            if (v == null) continue;
+            list.Add(new SaveSlot(name, c, v, MissionName(v), File.GetLastWriteTime(Path.Combine(v, "0"))));
+        }
+        return list.OrderBy(s => s.Number == 15 ? -1 : s.Number).ToList();
+    }
+
+    /// The container folder suffix: FNV-1a 64 of the container name.
+    public static string Fnv64(string s)
+    {
+        ulong h = 0xcbf29ce484222325;
+        foreach (var c in Encoding.ASCII.GetBytes(s)) { h ^= c; h *= 0x100000001b3; }
+        return h.ToString("x16");
+    }
+
+    /// Copies a slot into the first free slot (Slot 1..15). Returns the new slot's name.
+    public static string Duplicate(string data, SaveSlot from)
+    {
+        var dir = SlotsDir(data) ?? throw new IOException("no saves found");
+        var used = Directory.GetDirectories(dir, "SARC*~*").Select(d => Path.GetFileName(d).Split('~')[0]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string target = null;
+        for (int i = 0; i < 15 && target == null; i++)
+        {
+            var n = $"SARC{i:D4}";
+            if (!used.Contains(n)) target = n;
+        }
+        if (target == null) throw new IOException("every save slot is full: delete one in the game first");
+        var dest = Path.Combine(dir, $"{target}~{Fnv64(target)}", "v1");
+        CopyTree(from.VersionDir, dest);
+        // the manifest names the container: SARC#### -> the new name (same length)
+        var man = Path.Combine(dest, "manifest");
+        if (File.Exists(man))
+        {
+            var b = File.ReadAllBytes(man);
+            var a = Encoding.ASCII.GetBytes(from.Name);
+            var t = Encoding.ASCII.GetBytes(target);
+            for (int i = 0; i + a.Length <= b.Length; i++)
+                if (b.AsSpan(i, a.Length).SequenceEqual(a)) t.CopyTo(b, i);
+            File.WriteAllBytes(man, b);
+        }
+        return target;
+    }
+
+    /// Save Garage on this PC (to edit money, cars, outfits...), or null.
+    public static string FindSaveGarage()
+    {
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        foreach (var root in new[] { Path.Combine(local, "Programs", "SaveGarage"), Path.Combine(local, "Programs", "Save Garage"),
+                                     Path.Combine(pf, "SaveGarage"), Path.Combine(pf, "Save Garage"), Path.Combine(local, "SaveGarage", "desktop") })
+        {
+            try
+            {
+                if (!Directory.Exists(root)) continue;
+                var exe = Directory.GetFiles(root, "*.exe", SearchOption.AllDirectories)
+                    .FirstOrDefault(f => Path.GetFileName(f).Contains("garage", StringComparison.OrdinalIgnoreCase) && !Path.GetFileName(f).Contains("unins", StringComparison.OrdinalIgnoreCase));
+                if (exe != null) return exe;
+            }
+            catch { }
+        }
+        return null;
     }
 }

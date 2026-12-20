@@ -403,10 +403,13 @@ public partial class MainWindow : Window
         var d = DataDir;
         SavesInfo.Text = d == null
             ? "Couldn't find your layer's data folder (where saves live). Play once, then come back."
-            : "Mission Replay backs up your saves by itself. You can also do it here. Restore only with the game closed.";
+            : "Mission Replay and Duplicate back up your saves by themselves. Restore only with the game closed.";
         var list = d == null ? new List<SaveBackup>() : Saves.List(d);
         SaveList.ItemsSource = list;
         SaveEmpty.Visibility = list.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var slots = Saves.Slots(d);
+        SlotList.ItemsSource = slots;
+        SlotEmpty.Visibility = slots.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
     void BackupNow_Click(object sender, RoutedEventArgs e)
     {
@@ -423,6 +426,37 @@ public partial class MainWindow : Window
         catch (Exception ex) { Warn("Couldn't restore: " + ex.Message); }
         LoadSaves();
     }
+    void Duplicate_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).Tag is not SaveSlot slot || DataDir == null) return;
+        if (Installer.FilesInUse(Mods) && !Ask("The game looks like it's still running. Duplicating now can get overwritten. Continue anyway?")) return;
+        try
+        {
+            Saves.BackupNow(DataDir);
+            var to = Saves.Duplicate(DataDir, slot);
+            var n = int.Parse(to[4..]) + 1;
+            Status($"{slot.Title} copied to Slot {n}. Load it in game, or edit it with Save Garage.");
+        }
+        catch (Exception ex) { Warn("Couldn't duplicate: " + ex.Message); }
+        LoadSaves();
+    }
+    void SaveGarage_Click(object sender, RoutedEventArgs e)
+    {
+        var exe = Saves.FindSaveGarage();
+        var folder = Saves.SlotsDir(DataDir);
+        if (exe != null) Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true });
+        else Open("https://github.com/NotHGM/save-garage/releases/latest");
+        if (DataDir != null)
+        {
+            var title = Directory.GetDirectories(DataDir).FirstOrDefault(d => Directory.Exists(Path.Combine(d, "saves")));
+            try { if (title != null) Clipboard.SetText(title); } catch { }
+            MessageBox.Show(this,
+                "In Save Garage pick the VIctory / Whiplash option and open this folder (its path is copied, just paste it):\n\n" + (title ?? "(not found)") +
+                "\n\nEdit what you want, save, then load that slot in game. Your saves were backed up here first if you used Duplicate.",
+                "Edit with Save Garage");
+        }
+    }
+    void OpenSaves_Click(object sender, RoutedEventArgs e) { var d = Saves.SlotsDir(DataDir) ?? DataDir; if (d != null) Open(d); }
     void OpenBackups_Click(object sender, RoutedEventArgs e)
     {
         if (DataDir == null) return;
