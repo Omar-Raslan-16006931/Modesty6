@@ -429,7 +429,7 @@ public partial class MainWindow : Window
     void Duplicate_Click(object sender, RoutedEventArgs e)
     {
         if (((FrameworkElement)sender).Tag is not SaveSlot slot || DataDir == null) return;
-        if (Installer.FilesInUse(Mods) && !Ask("The game looks like it's still running. Duplicating now can get overwritten. Continue anyway?")) return;
+        if (Installer.GameRunning() && !Ask("The game looks like it's still running. Duplicating now can get overwritten. Continue anyway?")) return;
         try
         {
             Saves.BackupNow(DataDir);
@@ -509,7 +509,7 @@ public partial class MainWindow : Window
     async Task MakeStory(string target, string what)
     {
         if (_busy || _storySlot == null || DataDir == null) return;
-        if (Installer.FilesInUse(Mods)) { Warn("Close the game first, then try again."); return; }
+        if (Installer.GameRunning() && !Ask("GTA VI looks like it's still running. Make the new save anyway? (It goes in a new slot, so nothing gets overwritten.)")) return;
         if (!Ask($"Make a NEW save at {what}?\n\n{_storySlot.Title} and your other saves stay the same. Your saves get backed up first.")) return;
         _busy = true; Progress.Visibility = Visibility.Visible; Progress.IsIndeterminate = true;
         try
