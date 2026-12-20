@@ -28,7 +28,7 @@
 #include "storylist.h"
 
 #ifndef M6_VERSION
-#define M6_VERSION "6.9.0"
+#define M6_VERSION "6.9.1"
 #endif
 
 namespace m6 {
@@ -1114,12 +1114,13 @@ void drawHud() {
         text(g_flash, 0.5f, 0.78f, 0.030f, withAlpha(col::pink, a), 1);
     }
     drawStudio();
-    if ((!s_hud && !g_replaying) || g_open) return;
+    if ((!s_hud && !g_replaying && !g_newSaveMode) || g_open) return;
     const char* rows[12];
     uint32_t cols[12];
     int n = 0;
     auto addr = [&](bool on, const char* t, uint32_t c) { if (on && n < 12) { rows[n] = t; cols[n] = c; ++n; } };
     addr(g_replaying, "REPLAY - SAVING PAUSED", col::gold);
+    addr(g_newSaveMode, "NEW SAVE - SAVE TO AN EMPTY SLOT", col::gold);
     addr(g_flying, "FLYING", col::mint);
     addr(s_flight && !g_flying, "FLIGHT READY", col::dim);
     addr(s_speed, "SUPER SPEED", col::pink);
@@ -1185,10 +1186,11 @@ void buildMenu() {
     link(missions, "Auto-Skip", "Missions that start by themselves: they're skipped the moment they begin.", arm);
     action(missions, "Clear Auto-Skips", "Forget every auto-skip you picked.", [] { if (storyReady(true)) sayFlow(flow("arm clear"), "Auto-skips cleared"); });
     link(missions, "Mission Replay", "Play a mission again, GTA V style: your saves are backed up and saving is paused; when it's over you load your save and you're back.", replay);
-    link(missions, "Set Story Progress", "Move your story to any mission for real (it saves). Your saves are backed up first.", setStory);
+    link(missions, "Set Story Progress", "Get a NEW save at any mission. Your current saves stay as they are (autosave pauses until you save into an empty slot).", setStory);
+    action(missions, "Done Saving", "After saving the new progress into an empty slot: turns autosave back on.", [] { if (g_newSaveMode) endNewSaveMode(); else notify("Nothing to finish"); });
     action(missions, "End Replay", "Stop the replay now: nothing from it gets saved, then load your last save.", [] { if (g_replaying) endReplay("you ended it"); else notify("No replay running"); });
     header(missions, "Read This");
-    infoRow(missions, "Skips are for real", "Skips and Set Story Progress change your save (backed up first). Replays don't.", [] { return std::string(); });
+    infoRow(missions, "Skips are for real", "Skips change your save. Set Story Progress makes a new one. Replays don't touch anything.", [] { return std::string(); });
     infoRow(missions, "Never skip a mission you're in", "Skip only from free roam.", [] { return std::string(); });
     {
         std::map<int, int> chArm, chReplay, chSet;
@@ -1204,7 +1206,7 @@ void buildMenu() {
                 if (!chReplay.count(m.chapter)) { chReplay[m.chapter] = newPage("Chapter " + std::to_string(m.chapter)); link(replay, "Chapter " + std::to_string(m.chapter), "", chReplay[m.chapter]); }
                 action(chReplay[m.chapter], m.title, "Press twice to replay this mission. Your saves are backed up and saving is paused until it's over.", [mp] { jumpMission(*mp); });
                 if (!chSet.count(m.chapter)) { chSet[m.chapter] = newPage("Chapter " + std::to_string(m.chapter)); link(setStory, "Chapter " + std::to_string(m.chapter), "", chSet[m.chapter]); }
-                action(chSet[m.chapter], m.title, "Press twice: your story moves here and the game saves it. Saves are backed up first.", [mp] { setStoryTo(*mp); });
+                action(chSet[m.chapter], m.title, "Press twice: the story moves here. Then save it into an EMPTY slot (pause menu). Your old saves aren't touched.", [mp] { setStoryTo(*mp); });
             }
         }
     }

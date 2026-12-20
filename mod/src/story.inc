@@ -74,6 +74,7 @@ typedef void(__cdecl* DropSavesFn)(uint32_t);
 HoldSavesFn g_holdSaves = nullptr;
 DropSavesFn g_dropSaves = nullptr;
 bool g_replaying = false;
+bool g_newSaveMode = false;  // Set Story Progress: autosave paused until "Done Saving"
 const StoryMission* g_replayMission = nullptr;
 bool g_replayNodeSeen = false;
 double g_replayStarted = 0, g_replayNodeGoneAt = 0;
@@ -159,6 +160,7 @@ void endReplay(const char* why) {
 }
 // Every frame: keep saving paused, and end the replay when the mission's story node has come and gone.
 void tickReplay() {
+    if (g_newSaveMode && g_holdSaves) g_holdSaves(2500);  // autosave can't overwrite your old saves
     if (!g_replaying) return;
     if (g_holdSaves) g_holdSaves(2500);
     if (!g_replayMission || g_now - g_replayStarted < 8.0) return;
@@ -172,25 +174,37 @@ void tickReplay() {
     else if (g_now - g_replayNodeGoneAt > 6.0) endReplay("mission finished");
 }
 uint32_t g_replayPending = 0;
-// Set Story Progress: the same flow jump, but for real (saving stays on). Saves are backed up first.
+// Set Story Progress -> a NEW save: the story jumps, autosaves are paused (so your current saves stay as they are),
+// and you save the new progress yourself into an empty slot (pause menu saves still work). "Done" turns autosave back on.
 uint32_t g_setPending = 0;
 double g_setAskedAt = 0;
+void endNewSaveMode() {
+    if (!g_newSaveMode) return;
+    g_newSaveMode = false;
+    logLine("story: new-save mode off, autosave back on");
+    notify("Autosave is back on");
+}
 void setStoryTo(const StoryMission& m) {
     if (!storyReady(true)) return;
+    if (!g_holdSaves) { notify("Needs ViceHook 0.9.1 or newer (it pauses autosave)"); return; }
     if (g_replaying) { notify("A replay is running: End Replay first"); return; }
     if (g_setPending != m.node || g_now - g_setAskedAt > 5.0) {
         g_setPending = m.node;
         g_setAskedAt = g_now;
-        notify("Press again: your story moves to " + missionName(m) + " and saves");
+        notify("Press again: you get a NEW save at " + missionName(m));
         return;
     }
     g_setPending = 0;
     const std::string b = backupSaves();
-    notify(b.empty() ? "Couldn't back up your saves" : "Your saves are backed up");
+    g_newSaveMode = true;
+    g_holdSaves(2500);
     char l[64];
     snprintf(l, sizeof l, "jump 0x%08X", m.node);
-    sayFlow(flow(l), "Story set to " + missionName(m));
-    logLine("story: set to %s (backup %s)", missionName(m).c_str(), b.c_str());
+    sayFlow(flow(l), "Story moved to " + missionName(m));
+    notify("Now SAVE it: Pause -> Save Game -> pick an EMPTY slot");
+    notify("Then F6 -> Missions -> Done Saving");
+    flash("SAVE TO AN EMPTY SLOT");
+    logLine("story: new save at %s (backup %s)", missionName(m).c_str(), b.c_str());
 }
 double g_jumpAskedAt = 0;
 void jumpMission(const StoryMission& m) {
