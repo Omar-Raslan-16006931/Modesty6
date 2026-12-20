@@ -172,6 +172,26 @@ void tickReplay() {
     else if (g_now - g_replayNodeGoneAt > 6.0) endReplay("mission finished");
 }
 uint32_t g_replayPending = 0;
+// Set Story Progress: the same flow jump, but for real (saving stays on). Saves are backed up first.
+uint32_t g_setPending = 0;
+double g_setAskedAt = 0;
+void setStoryTo(const StoryMission& m) {
+    if (!storyReady(true)) return;
+    if (g_replaying) { notify("A replay is running: End Replay first"); return; }
+    if (g_setPending != m.node || g_now - g_setAskedAt > 5.0) {
+        g_setPending = m.node;
+        g_setAskedAt = g_now;
+        notify("Press again: your story moves to " + missionName(m) + " and saves");
+        return;
+    }
+    g_setPending = 0;
+    const std::string b = backupSaves();
+    notify(b.empty() ? "Couldn't back up your saves" : "Your saves are backed up");
+    char l[64];
+    snprintf(l, sizeof l, "jump 0x%08X", m.node);
+    sayFlow(flow(l), "Story set to " + missionName(m));
+    logLine("story: set to %s (backup %s)", missionName(m).c_str(), b.c_str());
+}
 double g_jumpAskedAt = 0;
 void jumpMission(const StoryMission& m) {
     if (!storyReady(true)) return;

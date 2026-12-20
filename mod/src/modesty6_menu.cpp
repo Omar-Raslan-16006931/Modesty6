@@ -28,7 +28,7 @@
 #include "storylist.h"
 
 #ifndef M6_VERSION
-#define M6_VERSION "6.8.1"
+#define M6_VERSION "6.9.0"
 #endif
 
 namespace m6 {
@@ -1179,18 +1179,19 @@ void buildMenu() {
 
     // Missions
     g_offerPage = newPage("Missions on Offer");
-    const int arm = newPage("Auto-Skip"), replay = newPage("Mission Replay");
+    const int arm = newPage("Auto-Skip"), replay = newPage("Mission Replay"), setStory = newPage("Set Story Progress");
     infoRow(missions, "Status", "", [] { return std::string(storyReady(false) ? "Ready" : "Needs newer ViceHook"); });
     action(missions, "Skip a Mission on Offer", "Missions you can start now: pick one and it counts as done.", [] { buildOffers(); openPage(g_offerPage); });
     link(missions, "Auto-Skip", "Missions that start by themselves: they're skipped the moment they begin.", arm);
     action(missions, "Clear Auto-Skips", "Forget every auto-skip you picked.", [] { if (storyReady(true)) sayFlow(flow("arm clear"), "Auto-skips cleared"); });
     link(missions, "Mission Replay", "Play a mission again, GTA V style: your saves are backed up and saving is paused; when it's over you load your save and you're back.", replay);
+    link(missions, "Set Story Progress", "Move your story to any mission for real (it saves). Your saves are backed up first.", setStory);
     action(missions, "End Replay", "Stop the replay now: nothing from it gets saved, then load your last save.", [] { if (g_replaying) endReplay("you ended it"); else notify("No replay running"); });
     header(missions, "Read This");
-    infoRow(missions, "Skips are for real", "Skipping counts a mission as done in your save. Replays don't touch your save.", [] { return std::string(); });
+    infoRow(missions, "Skips are for real", "Skips and Set Story Progress change your save (backed up first). Replays don't.", [] { return std::string(); });
     infoRow(missions, "Never skip a mission you're in", "Skip only from free roam.", [] { return std::string(); });
     {
-        std::map<int, int> chArm, chReplay;
+        std::map<int, int> chArm, chReplay, chSet;
         std::set<std::string> seen;
         for (const StoryMission& m : kStory) {
             if (!*m.title) continue;
@@ -1202,6 +1203,8 @@ void buildMenu() {
             if (std::string(m.kind) == "Story" && seen.insert(m.title).second) {
                 if (!chReplay.count(m.chapter)) { chReplay[m.chapter] = newPage("Chapter " + std::to_string(m.chapter)); link(replay, "Chapter " + std::to_string(m.chapter), "", chReplay[m.chapter]); }
                 action(chReplay[m.chapter], m.title, "Press twice to replay this mission. Your saves are backed up and saving is paused until it's over.", [mp] { jumpMission(*mp); });
+                if (!chSet.count(m.chapter)) { chSet[m.chapter] = newPage("Chapter " + std::to_string(m.chapter)); link(setStory, "Chapter " + std::to_string(m.chapter), "", chSet[m.chapter]); }
+                action(chSet[m.chapter], m.title, "Press twice: your story moves here and the game saves it. Saves are backed up first.", [mp] { setStoryTo(*mp); });
             }
         }
     }
