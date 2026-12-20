@@ -13,5 +13,19 @@ public partial class App : Application
             ex.Handled = true;
         };
         base.OnStartup(e);
+        if (e.Args.Any(a => a.Equals("--call", StringComparison.OrdinalIgnoreCase)))
+        {
+            // only one call window at a time
+            _callMutex = new System.Threading.Mutex(true, "Modesty6Call", out var first);
+            if (!first) { Shutdown(); return; }
+            ShutdownMode = ShutdownMode.OnMainWindowClose;
+            MainWindow = new Call.CallWindow();
+        }
+        else
+        {
+            MainWindow = new MainWindow();
+        }
+        MainWindow.Show();
     }
+    static System.Threading.Mutex _callMutex;
 }

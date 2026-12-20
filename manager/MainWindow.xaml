@@ -27,6 +27,7 @@
         <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Content="Mods" Checked="Nav_Checked" Tag="Mods"/>
         <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Content="Saves" Checked="Nav_Checked" Tag="Saves"/>
         <StackPanel DockPanel.Dock="Bottom" Margin="18,0,18,18">
+          <Button Content="📞  Phone call" HorizontalAlignment="Stretch" Margin="0,0,0,8" Click="Call_Click"/>
           <Button Style="{StaticResource Ghost}" Content="⟳  Check for updates" HorizontalAlignment="Stretch" Margin="0,0,0,10" Click="CheckUpdates_Click"/>
           <Button x:Name="PlayBtn" Style="{StaticResource Primary}" Content="▶  PLAY" FontSize="16" Padding="0,13" Margin="0" Click="Play_Click">
             <Button.Effect><DropShadowEffect Color="#E8364F" BlurRadius="22" ShadowDepth="0" Opacity="0.55"/></Button.Effect>
