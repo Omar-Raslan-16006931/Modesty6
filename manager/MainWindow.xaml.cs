@@ -59,8 +59,8 @@ public partial class MainWindow : Window
     bool NeedFolder() { if (Mods != null) return true; Warn("Pick your mods folder on the Home page first."); return false; }
     bool GameClosed()
     {
-        if (!Installer.GameRunning()) return true;
-        Warn("Close the game first (it keeps the mod files open).");
+        if (!Installer.FilesInUse(Mods)) return true;
+        Warn("The game still has the mod files open. Close the game (wait a few seconds after it closes), then try again.");
         return false;
     }
     void Dot(System.Windows.Shapes.Ellipse e, string key) => e.Fill = (Brush)FindResource(key);

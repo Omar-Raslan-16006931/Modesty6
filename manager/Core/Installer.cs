@@ -20,14 +20,25 @@ public static class Installer
 
     static readonly string[] DataFiles = { "peds.txt", "vehicles.txt", "locations.txt" };
 
+    /// True only when the game really has the mod files open (a launcher or a leftover process doesn't count).
+    public static bool FilesInUse(string mods)
+    {
+        if (string.IsNullOrEmpty(mods)) return false;
+        foreach (var name in new[] { "Modesty6.asi", "ViceHook.dll", "vicerpf_mods.dll" })
+        {
+            var f = Path.Combine(mods, name);
+            if (!File.Exists(f)) continue;
+            try { using var s = new FileStream(f, FileMode.Open, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException) { return true; }
+            catch (UnauthorizedAccessException) { }
+        }
+        return false;
+    }
+    /// The game itself is running (for soft warnings only).
     public static bool GameRunning() =>
         Process.GetProcesses().Any(p =>
         {
-            try
-            {
-                var n = p.ProcessName.ToLowerInvariant();
-                return n is "vodka" or "larp" or "victory" or "darner" || n.StartsWith("game_scarlett");
-            }
+            try { return p.ProcessName.StartsWith("game_scarlett", StringComparison.OrdinalIgnoreCase); }
             catch { return false; }
         });
 

@@ -28,7 +28,7 @@
 #include "storylist.h"
 
 #ifndef M6_VERSION
-#define M6_VERSION "6.6.2"
+#define M6_VERSION "6.6.3"
 #endif
 
 namespace m6 {
