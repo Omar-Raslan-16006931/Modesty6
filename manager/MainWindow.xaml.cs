@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using Modesty6Manager.Core;
 
 namespace Modesty6Manager;
@@ -29,7 +30,7 @@ public partial class MainWindow : Window
         VersionText.Text = $"Manager v{Installer.ModVersionBundled}";
         AutoUpdate.IsChecked = _cfg.AutoUpdate;
         FillFolders();
-        Loaded += async (_, _) => { if (_cfg.AutoUpdate) await CheckUpdates(false); };
+        Loaded += async (_, _) => { AnimatePage(); if (_cfg.AutoUpdate) await CheckUpdates(false); };
     }
 
     // ---------------------------------------------------------------- settings file of the Manager
@@ -71,7 +72,16 @@ public partial class MainWindow : Window
         foreach (var p in new FrameworkElement[] { PageHome, PageSettings, PageOutfits, PageMods, PageSaves })
             p.Visibility = (string)p.Name == "Page" + tag ? Visibility.Visible : Visibility.Collapsed;
         RefreshAll();
+        AnimatePage();
     }
+    void AnimatePage()
+    {
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        Pages.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease });
+        PagesShift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(14, 0, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
+    }
+    void Min_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    void Close_Click(object sender, RoutedEventArgs e) => Close();
 
     // ---------------------------------------------------------------- folders
     void FillFolders()
@@ -144,6 +154,9 @@ public partial class MainWindow : Window
             Dot(HookDot, ok ? "Good" : "Gold");
         }
         PlayBtn.IsEnabled = Paths.FindLauncher(Mods) != null;
+        var ready = installed != null && hook != null;
+        HeroPillText.Text = ready ? (installed == bundled ? "Ready to play" : "Update ready") : "Setup needed";
+        HeroText.Text = ready ? "Everything's set. Hit Play." : "Install both below, then press Play.";
         try { KeyMenuText.Text = new[] { "F6", "F4", "F7", "F8", "F9", "F10", "F11" }[Math.Clamp(new Ini(IniPath).GetInt("menu.key", 0), 0, 6)]; } catch { }
     }
 
@@ -346,6 +359,7 @@ public partial class MainWindow : Window
         {
             UpdateText.Text = $"Modesty 6 {_update.Tag} is out (you have v{Installer.ModVersionBundled}).";
             UpdateBar.Visibility = Visibility.Visible;
+            UpdateBar.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(300)));
             Status("Update available");
         }
         else
