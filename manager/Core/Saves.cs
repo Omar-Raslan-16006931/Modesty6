@@ -202,6 +202,83 @@ public static class Saves
         return target;
     }
 
+    // ---------------------------------------------------------------- Mission Replay
+    static string M6Local => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Modesty6");
+    const string ReplayMark = "modesty6-replay.txt";
+
+    /// The newest version folder (with blobs 0 and 1) of every SARC container under root.
+    static IEnumerable<string> StoryVersions(string root)
+    {
+        if (root == null || !Directory.Exists(root)) yield break;
+        IEnumerable<string> cs;
+        try { cs = Directory.EnumerateDirectories(root, "SARC*~*", SearchOption.AllDirectories).ToList(); } catch { yield break; }
+        foreach (var c in cs) { var v = LatestVersion(c); if (v != null) yield return v; }
+    }
+
+    /// A save made in the Prologue (a new game's first autosave): the base every replay starts from. Copied to
+    /// %LOCALAPPDATA%\Modesty6\base the first time it's found, so later changes to the saves can't lose it.
+    public static SaveSlot ReplayBase(string data)
+    {
+        var dir = Path.Combine(M6Local, "base");
+        var name = File.Exists(Path.Combine(dir, "name.txt")) ? File.ReadAllText(Path.Combine(dir, "name.txt")).Trim() : "SARC0015";
+        if (File.Exists(Path.Combine(dir, "0")) && File.Exists(Path.Combine(dir, "1")))
+            return new SaveSlot(name, dir, dir, MissionName(dir), File.GetLastWriteTime(Path.Combine(dir, "0")));
+        if (data == null) return null;
+        var found = StoryVersions(data).Concat(StoryVersions(BackupRoot(data)))
+            .FirstOrDefault(v => MissionName(v).Contains("Prologue", StringComparison.OrdinalIgnoreCase));
+        if (found == null) return null;
+        Directory.CreateDirectory(dir);
+        foreach (var f in new[] { "0", "1", "manifest" })
+            if (File.Exists(Path.Combine(found, f))) File.Copy(Path.Combine(found, f), Path.Combine(dir, f), true);
+        name = Path.GetFileName(Path.GetDirectoryName(found)!).Split('~')[0];
+        File.WriteAllText(Path.Combine(dir, "name.txt"), name);
+        return new SaveSlot(name, dir, dir, MissionName(dir), File.GetLastWriteTime(Path.Combine(dir, "0")));
+    }
+
+    /// Writes the replay save into the replay slot (the one marked by us, else the first free one) as a new version.
+    public static string WriteReplay(string data, SaveSlot from, byte[] b0, byte[] b1)
+    {
+        var dir = SlotsDir(data) ?? throw new IOException("no saves found");
+        var cont = Directory.GetDirectories(dir, "SARC*~*").FirstOrDefault(c => File.Exists(Path.Combine(c, ReplayMark)));
+        string target;
+        if (cont == null) { target = FreeSlot(dir); cont = Path.Combine(dir, $"{target}~{Fnv64(target)}"); }
+        else target = Path.GetFileName(cont).Split('~')[0];
+        Directory.CreateDirectory(cont);
+        int v = Directory.GetDirectories(cont, "v*").Select(d => int.TryParse(Path.GetFileName(d)[1..], out var x) ? x : 0).DefaultIfEmpty(0).Max() + 1;
+        var dest = Path.Combine(cont, "v" + v);
+        Directory.CreateDirectory(dest);
+        File.WriteAllBytes(Path.Combine(dest, "0"), b0);
+        File.WriteAllBytes(Path.Combine(dest, "1"), b1);
+        var man = Path.Combine(from.VersionDir, "manifest");
+        if (File.Exists(man)) { File.Copy(man, Path.Combine(dest, "manifest"), true); FixManifest(dest, from.Name, target); }
+        File.WriteAllText(Path.Combine(cont, ReplayMark), "Modesty 6 Mission Replay slot");
+        return target;
+    }
+
+    static string ReturnDir => Path.Combine(M6Local, "return");
+    public static bool ReturnPending => Directory.Exists(ReturnDir) && Directory.GetDirectories(ReturnDir, "SARC0015~*").Length > 0;
+
+    /// Keeps the autosave (SARC0015) before a replay, since the game autosaves over it while you replay.
+    /// Only once: a second replay keeps the copy from before the first.
+    public static void KeepAutosave(string data)
+    {
+        if (ReturnPending) return;
+        var dir = SlotsDir(data); if (dir == null) return;
+        var auto = Directory.GetDirectories(dir, "SARC0015~*").FirstOrDefault(); if (auto == null) return;
+        CopyTree(auto, Path.Combine(ReturnDir, Path.GetFileName(auto)));
+    }
+
+    /// Back to my game: puts the kept autosave back.
+    public static void RestoreAutosave(string data)
+    {
+        var dir = SlotsDir(data) ?? throw new IOException("no saves found");
+        var kept = Directory.GetDirectories(ReturnDir, "SARC0015~*").FirstOrDefault() ?? throw new IOException("nothing to go back to");
+        var live = Path.Combine(dir, Path.GetFileName(kept));
+        if (Directory.Exists(live)) Directory.Delete(live, true);
+        CopyTree(kept, live);
+        Directory.Delete(ReturnDir, true);
+    }
+
     /// Save Garage on this PC (to edit money, cars, outfits...), or null.
     public static string FindSaveGarage()
     {

@@ -24,7 +24,7 @@ The Manager checks for updates every time it opens and updates itself.
 ## The Manager
 - Install / update / uninstall Modesty 6 · install ViceHook from its official GitHub (recommended or latest), undo
 - Settings (Modesty, auto-dress, range, keybinds, invincibility…) · saved outfits list · turn mods on/off
-- Story progress: pick any mission (back or ahead) and get a new save slot right before it, built in, no other apps
+- Mission Replay: pick any mission, get a save right before it in a replay slot, then Back to my game. Built in, no other apps
 - Save backups and restore · open logs · Play button · auto update
 
 > Single-player only. Never use mods online.

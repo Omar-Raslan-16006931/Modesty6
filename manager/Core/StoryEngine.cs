@@ -8,7 +8,7 @@ namespace Modesty6Manager.Core;
 public record StoryMission(string Node, string Title, int Chapter, string State)
 {
     public bool Done => State == "done";
-    public string Detail => State switch { "done" => "done · go back here", "on offer" => "next up", "cut off" => "not in your story", _ => "skip ahead" };
+    public string Detail => "Replay";
 }
 public record StoryList(string Label, List<(int N, string Title)> Chapters, List<StoryMission> Missions);
 public record StoryResult(string How, string Label, byte[] B0, byte[] B1);

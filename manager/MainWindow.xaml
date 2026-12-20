@@ -250,38 +250,18 @@
           <!-- SAVES -->
           <StackPanel x:Name="PageSaves" Visibility="Collapsed">
             <TextBlock Style="{StaticResource H1}" Text="Saves"/>
-            <TextBlock Style="{StaticResource Sub}" Margin="0,0,0,16" TextWrapping="Wrap" Text="Change story progress: press Story on a save, then pick any mission. A NEW save is made at that mission, and your other saves stay the same. Close the game first."/>
+            <TextBlock Style="{StaticResource Sub}" Margin="0,0,0,16" TextWrapping="Wrap" Text="Mission Replay: pick any mission and you get a save right before it. When you're done, press Back to my game. Close the game first."/>
 
-            <TextBlock Style="{StaticResource CardTitle}" Text="Your save slots" Margin="0,0,0,8"/>
-            <TextBlock x:Name="SlotEmpty" Style="{StaticResource Sub}" Text="No saves found yet. Play and save once." Visibility="Collapsed" Margin="0,0,0,8"/>
-            <ItemsControl x:Name="SlotList">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                  <Border Style="{StaticResource CardBox}" Padding="14,10" Margin="0,0,0,8">
-                    <DockPanel>
-                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Style="{StaticResource Primary}" Content="Story" Padding="14,5" Margin="0,0,8,0" Tag="{Binding}" Click="Story_Click"/>
-                        <Button Content="Duplicate" Padding="12,5" Margin="0" Tag="{Binding}" Click="Duplicate_Click"/>
-                      </StackPanel>
-                      <StackPanel>
-                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
-                        <TextBlock Style="{StaticResource Sub}" FontSize="12" Text="{Binding Detail}"/>
-                      </StackPanel>
-                    </DockPanel>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-
-            <Border x:Name="StoryPanel" Style="{StaticResource CardBox}" Margin="0,10,0,10" Visibility="Collapsed">
+            <Border x:Name="StoryPanel" Style="{StaticResource CardBox}" Margin="0,0,0,18" >
               <StackPanel>
-                <DockPanel>
-                  <Button DockPanel.Dock="Right" Content="Close" Padding="10,4" Margin="0" Click="StoryClose_Click"/>
-                  <TextBlock x:Name="StoryTitle" Style="{StaticResource CardTitle}" Text="Story progress"/>
-                </DockPanel>
+                <TextBlock x:Name="StoryTitle" Style="{StaticResource CardTitle}" Text="Mission Replay"/>
                 <TextBlock x:Name="StoryInfo" Style="{StaticResource Sub}" TextWrapping="Wrap" Margin="0,4,0,12" Text="…"/>
-                <WrapPanel x:Name="ChapterBar" Margin="0,0,0,10"/>
-                <Button x:Name="ChapterStartBtn" HorizontalAlignment="Left" Content="Start of this chapter" Margin="0,0,0,10" Click="ChapterStart_Click"/>
+                <WrapPanel Margin="0,0,0,10">
+                  <Button x:Name="ReplayPickBtn" Style="{StaticResource Primary}" Content="Pick a mission" Click="ReplayPick_Click"/>
+                  <Button x:Name="ReplayBackBtn" Content="Back to my game" Click="ReplayBack_Click"/>
+                </WrapPanel>
+                <WrapPanel x:Name="ChapterBar" Margin="0,0,0,10" Visibility="Collapsed"/>
+                <Button x:Name="ChapterStartBtn" Visibility="Collapsed" HorizontalAlignment="Left" Content="Start of this chapter" Margin="0,0,0,10" Click="ChapterStart_Click"/>
                 <ItemsControl x:Name="MissionList">
                   <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
@@ -299,6 +279,26 @@
                 </ItemsControl>
               </StackPanel>
             </Border>
+
+            <TextBlock Style="{StaticResource CardTitle}" Text="Your save slots" Margin="0,0,0,8"/>
+            <TextBlock x:Name="SlotEmpty" Style="{StaticResource Sub}" Text="No saves found yet. Play and save once." Visibility="Collapsed" Margin="0,0,0,8"/>
+            <ItemsControl x:Name="SlotList">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Style="{StaticResource CardBox}" Padding="14,10" Margin="0,0,0,8">
+                    <DockPanel>
+                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="Duplicate" Padding="12,5" Margin="0" Tag="{Binding}" Click="Duplicate_Click"/>
+                      </StackPanel>
+                      <StackPanel>
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
+                        <TextBlock Style="{StaticResource Sub}" FontSize="12" Text="{Binding Detail}"/>
+                      </StackPanel>
+                    </DockPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
 
             <WrapPanel Margin="0,6,0,22">
               <Button Content="Open saves folder" Click="OpenSaves_Click"/>

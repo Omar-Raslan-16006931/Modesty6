@@ -410,6 +410,7 @@ public partial class MainWindow : Window
         var slots = Saves.Slots(d);
         SlotList.ItemsSource = slots;
         SlotEmpty.Visibility = slots.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ReplayRefresh();
     }
     void BackupNow_Click(object sender, RoutedEventArgs e)
     {
@@ -457,27 +458,44 @@ public partial class MainWindow : Window
         }
     }
 
-    async void Story_Click(object sender, RoutedEventArgs e)
+    void ReplayRefresh()
     {
-        if (((FrameworkElement)sender).Tag is not SaveSlot slot || _busy) return;
+        var pend = Saves.ReturnPending;
+        ReplayBackBtn.Visibility = pend ? Visibility.Visible : Visibility.Collapsed;
+        StoryInfo.Text = pend
+            ? "You're in replay mode. Load the newest save in game to play. When you're done, close the game and press Back to my game."
+            : "Pick any mission: a save right before it goes into a replay slot. Your own saves stay. Close the game first.";
+    }
+
+    async void ReplayPick_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || DataDir == null) { if (DataDir == null) Warn("No saves found yet."); return; }
         _busy = true; Progress.Visibility = Visibility.Visible; Progress.IsIndeterminate = true;
         try
         {
-            Status("Reading the story in " + slot.Title + "…");
+            var b = await Task.Run(() => Saves.ReplayBase(DataDir));
+            if (b == null) { Warn("Mission Replay needs one save from the Prologue.\n\nStart a New Game, play until the first autosave (a few minutes into the Prologue), close the game, then press Pick a mission again. After that it's kept forever, and you can load your normal save again."); return; }
+            Status("Loading missions…");
             if (!await EngineReady()) return;
-            _story = await _engine.ListAsync(slot.VersionDir);
-            _storySlot = slot;
-            var done = _story.Missions.Where(m => m.Done).ToList();
-            _chapter = done.Count == _story.Missions.Count ? 1 : (_story.Missions.FirstOrDefault(m => !m.Done)?.Chapter ?? 1);
-            StoryTitle.Text = "Story progress · from " + slot.Title;
-            StoryInfo.Text = $"This save: {_story.Label} ({done.Count} of {_story.Missions.Count} story missions done). Pick a mission: you'll start right before it, in a new save slot.";
+            _story = await _engine.ListAsync(b.VersionDir);
+            _storySlot = b;
+            _chapter = 1;
             BuildChapters();
-            StoryPanel.Visibility = Visibility.Visible;
-            StoryPanel.BringIntoView();
+            ChapterBar.Visibility = Visibility.Visible;
             Status("Pick a chapter and a mission");
         }
-        catch (Exception ex) { Warn("Couldn't read this save's story: " + ex.Message); }
+        catch (Exception ex) { Warn("Couldn't load the missions: " + ex.Message); }
         finally { _busy = false; Progress.IsIndeterminate = false; Progress.Visibility = Visibility.Collapsed; }
+    }
+
+    void ReplayBack_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataDir == null) return;
+        if (Installer.GameRunning()) { Warn("Close the game first, then press Back to my game."); return; }
+        if (!Ask("Put your own autosave back (the one from before the replay)?")) return;
+        try { Saves.RestoreAutosave(DataDir); Status("Back to your game. Load your normal save."); }
+        catch (Exception ex) { Warn("Couldn't go back: " + ex.Message); }
+        LoadSaves(); ReplayRefresh();
     }
 
     void BuildChapters()
@@ -495,11 +513,9 @@ public partial class MainWindow : Window
     void ShowChapter()
     {
         MissionList.ItemsSource = _story.Missions.Where(m => m.Chapter == _chapter && m.State != "cut off").ToList();
-        ChapterStartBtn.Visibility = _chapter > 1 ? Visibility.Visible : Visibility.Collapsed;
-        ChapterStartBtn.Content = $"Start of chapter {_chapter}";
+
     }
 
-    void StoryClose_Click(object sender, RoutedEventArgs e) => StoryPanel.Visibility = Visibility.Collapsed;
     void Mission_Click(object sender, RoutedEventArgs e)
     {
         if (((FrameworkElement)sender).Tag is StoryMission m) _ = MakeStory(m.Node, m.Title);
@@ -509,22 +525,22 @@ public partial class MainWindow : Window
     async Task MakeStory(string target, string what)
     {
         if (_busy || _storySlot == null || DataDir == null) return;
-        if (Installer.GameRunning() && !Ask("GTA VI looks like it's still running. Make the new save anyway? (It goes in a new slot, so nothing gets overwritten.)")) return;
-        if (!Ask($"Make a NEW save at {what}?\n\n{_storySlot.Title} and your other saves stay the same. Your saves get backed up first.")) return;
+        if (Installer.GameRunning()) { Warn("Close the game first, then try again."); return; }
+        if (!Ask($"Replay {what}?\n\nA save right before it goes into the replay slot. Your own saves stay, and Back to my game brings your autosave back.")) return;
         _busy = true; Progress.Visibility = Visibility.Visible; Progress.IsIndeterminate = true;
         try
         {
             Status("Backing up your saves…");
-            await Task.Run(() => Saves.BackupNow(DataDir));
-            Status($"Moving the story to {what}… (takes a few seconds)");
+            await Task.Run(() => { Saves.BackupNow(DataDir); Saves.KeepAutosave(DataDir); });
+            Status($"Getting {what} ready… (takes a few seconds)");
             var r = await _engine.MakeAsync(_storySlot.VersionDir, target);
-            var slot = Saves.WriteNew(DataDir, _storySlot, r.B0, r.B1);
+            var slot = Saves.WriteReplay(DataDir, _storySlot, r.B0, r.B1);
             var n = int.Parse(slot[4..]) + 1;
-            LoadSaves();
-            Status($"Done: new save in Slot {n}, right before {what}");
-            MessageBox.Show(this, $"New save made in Slot {n}.\n\nStart the game, open Load Game and pick the newest save (\"{r.Label}\"). You'll be right before {what}.\n\nNote: going to an earlier mission puts the story flow back. Money, cars and items stay as they were.", "Story progress");
+            LoadSaves(); ReplayRefresh();
+            Status($"Ready: {what} in Slot {n}");
+            MessageBox.Show(this, $"Ready!\n\n1. Start the game, Load Game, pick Slot {n} (the newest).\n2. Go to the mission marker on the map for {what}.\n3. When you're done: close the game, open the Manager, press Back to my game, then load your normal save.", "Mission Replay");
         }
-        catch (Exception ex) { Warn("Couldn't make that save: " + ex.Message); Status("Nothing was changed"); }
+        catch (Exception ex) { Warn("Couldn't set up that replay: " + ex.Message); Status("Nothing was changed"); }
         finally { _busy = false; Progress.IsIndeterminate = false; Progress.Visibility = Visibility.Collapsed; }
     }
     void OpenSaves_Click(object sender, RoutedEventArgs e) { var d = Saves.SlotsDir(DataDir) ?? DataDir; if (d != null) Open(d); }
