@@ -47,6 +47,7 @@
     <video id="remote" autoplay playsinline></video>
     <video id="self" autoplay playsinline muted></video>
     <div class="chip" id="timer">00:00</div>
+    <div class="chip" id="net" style="top:auto;bottom:calc(100px + env(safe-area-inset-bottom))">… Connecting</div>
     <div class="controls">
       <button class="circle" id="muteBtn">🎙</button>
       <button class="circle" id="camBtn">🎥</button>
@@ -60,6 +61,20 @@
     <button class="btn" onclick="location.reload()">Call again</button>
   </div>
 <script>
+const ICE = { config: { iceServers: [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:global.stun.twilio.com:3478' },
+  { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'],
+    username: 'openrelayproject', credential: 'openrelayproject' } ] } };
+function watchNet(c, el) {
+  const pc = c.peerConnection; if (!pc) return;
+  const say = () => {
+    const s = pc.iceConnectionState;
+    el.textContent = s === 'connected' || s === 'completed' ? '● Connected' : s === 'failed' ? '✕ Network blocked the call' : s === 'disconnected' ? '… Reconnecting' : '… Connecting';
+  };
+  pc.addEventListener('iceconnectionstatechange', say); say();
+}
+function play(el, s) { el.srcObject = s; const p = el.play(); if (p) p.catch(() => {}); }
 const $ = (id) => document.getElementById(id);
 const show = (id) => { for (const p of document.querySelectorAll('.page')) p.classList.toggle('on', p.id === id); };
 const hostId = decodeURIComponent(location.hash.slice(1));
@@ -72,13 +87,14 @@ async function media() {
 $('joinBtn').onclick = async () => {
   try { stream = await media(); }
   catch (e) { $('err').textContent = 'Allow the camera and microphone to join.'; return; }
-  $('self').srcObject = stream;
+  play($('self'), stream);
   show('pWait');
-  peer = new Peer();
+  peer = new Peer(ICE);
   peer.on('open', () => {
     call = peer.call(hostId, stream);
+    watchNet(call, $('net'));
     call.on('stream', (s) => {
-      $('remote').srcObject = s;
+      play($('remote'), s);
       show('pCall');
       t0 = Date.now();
       setInterval(() => { const x = Math.floor((Date.now() - t0) / 1000); $('timer').textContent = String(Math.floor(x / 60)).padStart(2,'0') + ':' + String(x % 60).padStart(2,'0'); }, 1000);
