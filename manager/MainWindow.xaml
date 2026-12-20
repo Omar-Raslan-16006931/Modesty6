@@ -1,36 +1,33 @@
 <Window x:Class="Modesty6Manager.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Modesty 6 Manager" Width="1000" Height="660" MinWidth="860" MinHeight="560"
+        Title="Modesty 6 Manager" Width="900" Height="620" MinWidth="780" MinHeight="540"
         Background="{StaticResource Bg}" WindowStartupLocation="CenterScreen" Icon="app.ico">
   <Grid>
     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="220"/>
+      <ColumnDefinition Width="190"/>
       <ColumnDefinition Width="*"/>
     </Grid.ColumnDefinitions>
 
     <!-- Sidebar -->
     <Border Background="{StaticResource Side}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
       <DockPanel LastChildFill="False">
-        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,14">
-          <Border Height="6" Background="{StaticResource Sunset}"/>
-          <TextBlock Text="MODESTY 6" FontSize="26" FontWeight="Bold" Margin="22,20,0,0" Foreground="{StaticResource Sunset}"/>
-          <TextBlock Text="VICE CITY EDITION · MANAGER" FontSize="10" Foreground="{StaticResource Gold}" Margin="23,0,0,0"/>
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,18">
+          <Border Height="5" Background="{StaticResource Sunset}"/>
+          <TextBlock Text="MODESTY 6" FontSize="24" FontWeight="Bold" Margin="20,18,0,0" Foreground="{StaticResource Sunset}"/>
+          <TextBlock x:Name="VersionText" FontSize="11" Foreground="{StaticResource Dim}" Margin="21,0,0,0"/>
         </StackPanel>
-        <RadioButton DockPanel.Dock="Top" x:Name="NavHome" Style="{StaticResource Nav}" Content="🏠   Home" IsChecked="True" Checked="Nav_Checked" Tag="Home"/>
-        <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Content="⚙   Settings" Checked="Nav_Checked" Tag="Settings"/>
-        <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Content="👕   Outfits" Checked="Nav_Checked" Tag="Outfits"/>
-        <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Content="🧩   Mods" Checked="Nav_Checked" Tag="Mods"/>
-        <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Content="💾   Saves" Checked="Nav_Checked" Tag="Saves"/>
-        <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Content="ℹ   About" Checked="Nav_Checked" Tag="About"/>
-        <StackPanel DockPanel.Dock="Bottom" Margin="20,0,20,18">
-          <Button x:Name="PlayBtn" Style="{StaticResource Primary}" Content="▶  PLAY" FontSize="15" Padding="0,11" Margin="0" Click="Play_Click"/>
-          <TextBlock x:Name="VersionText" Style="{StaticResource Sub}" FontSize="11" Margin="0,10,0,0" HorizontalAlignment="Center"/>
+        <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Content="Home" IsChecked="True" Checked="Nav_Checked" Tag="Home"/>
+        <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Content="Settings" Checked="Nav_Checked" Tag="Settings"/>
+        <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Content="Outfits" Checked="Nav_Checked" Tag="Outfits"/>
+        <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Content="Mods" Checked="Nav_Checked" Tag="Mods"/>
+        <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Content="Saves" Checked="Nav_Checked" Tag="Saves"/>
+        <StackPanel DockPanel.Dock="Bottom" Margin="18,0,18,18">
+          <Button x:Name="PlayBtn" Style="{StaticResource Primary}" Content="▶  PLAY" FontSize="16" Padding="0,12" Margin="0" Click="Play_Click"/>
         </StackPanel>
       </DockPanel>
     </Border>
 
-    <!-- Content -->
     <Grid Grid.Column="1">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto"/>
@@ -41,197 +38,206 @@
       <!-- Update banner -->
       <Border x:Name="UpdateBar" Background="{StaticResource Sunset}" Padding="18,10" Visibility="Collapsed">
         <DockPanel>
-          <Button DockPanel.Dock="Right" Content="Update now" Background="#22000000" Margin="0" Click="UpdateNow_Click"/>
-          <TextBlock x:Name="UpdateText" VerticalAlignment="Center" FontWeight="SemiBold"/>
+          <Button DockPanel.Dock="Right" Content="Update now" Background="#33000000" Margin="0" Click="UpdateNow_Click"/>
+          <TextBlock x:Name="UpdateText" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="White"/>
         </DockPanel>
       </Border>
 
-      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="28,22,28,10">
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="26,22,26,10">
         <Grid>
           <!-- HOME -->
           <StackPanel x:Name="PageHome">
             <TextBlock Style="{StaticResource H1}" Text="Home"/>
-            <TextBlock Style="{StaticResource Sub}" Margin="0,0,0,16" Text="Install Modesty 6 and keep it up to date. Close the game before installing."/>
+            <TextBlock Style="{StaticResource Sub}" Margin="0,0,0,18" Text="Two steps: install both, then press Play."/>
 
+            <!-- Step 1 -->
+            <Border Style="{StaticResource CardBox}">
+              <DockPanel>
+                <Button x:Name="InstallModBtn" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Install" MinWidth="120" Margin="0" Click="InstallMod_Click" VerticalAlignment="Center"/>
+                <Ellipse x:Name="ModDot" DockPanel.Dock="Left" Width="12" Height="12" Margin="0,0,14,0" Fill="{StaticResource Dim}" VerticalAlignment="Center"/>
+                <StackPanel>
+                  <TextBlock Style="{StaticResource CardTitle}" Text="1.  Modesty 6"/>
+                  <TextBlock x:Name="ModStatus" Style="{StaticResource Sub}" Margin="0,3,0,0" Text="…"/>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+
+            <!-- Step 2 -->
+            <Border Style="{StaticResource CardBox}">
+              <DockPanel>
+                <Button x:Name="HookRecBtn" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Install" MinWidth="120" Margin="0" Click="HookRec_Click" VerticalAlignment="Center"/>
+                <Ellipse x:Name="HookDot" DockPanel.Dock="Left" Width="12" Height="12" Margin="0,0,14,0" Fill="{StaticResource Dim}" VerticalAlignment="Center"/>
+                <StackPanel>
+                  <TextBlock Style="{StaticResource CardTitle}" Text="2.  ViceHook (needed to run mods)"/>
+                  <TextBlock x:Name="HookStatus" Style="{StaticResource Sub}" Margin="0,3,0,0" Text="…"/>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+
+            <!-- Keys -->
             <Border Style="{StaticResource CardBox}">
               <StackPanel>
-                <TextBlock Style="{StaticResource CardTitle}" Text="Mods folder"/>
-                <TextBlock Style="{StaticResource Sub}" Margin="0,2,0,10" Text="Where your layer (VODKA, larp, VIctory, darner) loads mods from."/>
-                <DockPanel>
-                  <Button DockPanel.Dock="Right" Content="Open" Margin="8,0,0,0" Click="OpenMods_Click"/>
-                  <Button DockPanel.Dock="Right" Content="Browse…" Margin="8,0,0,0" Click="Browse_Click"/>
-                  <ComboBox x:Name="FolderBox" SelectionChanged="FolderBox_SelectionChanged"/>
-                </DockPanel>
+                <TextBlock Style="{StaticResource CardTitle}" Text="In game" Margin="0,0,0,8"/>
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="70"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                  <TextBlock x:Name="KeyMenuText" Text="F6" FontWeight="Bold" Foreground="{StaticResource Gold}" Margin="0,3"/>
+                  <TextBlock Grid.Column="1" Style="{StaticResource Sub}" Text="opens the mod menu" Margin="0,3"/>
+                  <TextBlock Grid.Row="1" Text="F9" FontWeight="Bold" Foreground="{StaticResource Gold}" Margin="0,3"/>
+                  <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource Sub}" Text="Outfit Studio: walk up to an NPC, arrows pick an outfit, Enter saves it" Margin="0,3"/>
+                  <TextBlock Grid.Row="2" Text="Replay" FontWeight="Bold" Foreground="{StaticResource Gold}" Margin="0,3"/>
+                  <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource Sub}" Text="menu → Missions → Mission Replay (your save isn't touched)" Margin="0,3"/>
+                </Grid>
               </StackPanel>
             </Border>
 
-            <UniformGrid Columns="2">
-              <Border Style="{StaticResource CardBox}" Margin="0,0,6,12">
-                <StackPanel>
-                  <DockPanel>
-                    <Ellipse x:Name="ModDot" DockPanel.Dock="Left" Width="10" Height="10" Margin="0,0,8,0" Fill="{StaticResource Dim}"/>
-                    <TextBlock Style="{StaticResource CardTitle}" Text="Modesty 6"/>
-                  </DockPanel>
-                  <TextBlock x:Name="ModStatus" Style="{StaticResource Sub}" Margin="0,6,0,12" Text="…"/>
-                  <WrapPanel>
-                    <Button x:Name="InstallModBtn" Style="{StaticResource Primary}" Content="Install" Click="InstallMod_Click"/>
-                    <Button x:Name="UninstallModBtn" Content="Uninstall" Click="UninstallMod_Click"/>
-                  </WrapPanel>
-                </StackPanel>
-              </Border>
-              <Border Style="{StaticResource CardBox}" Margin="6,0,0,12">
-                <StackPanel>
-                  <DockPanel>
-                    <Ellipse x:Name="HookDot" DockPanel.Dock="Left" Width="10" Height="10" Margin="0,0,8,0" Fill="{StaticResource Dim}"/>
-                    <TextBlock Style="{StaticResource CardTitle}" Text="ViceHook (script hook)"/>
-                  </DockPanel>
-                  <TextBlock x:Name="HookStatus" Style="{StaticResource Sub}" Margin="0,6,0,12" Text="…"/>
-                  <WrapPanel>
-                    <Button x:Name="HookRecBtn" Style="{StaticResource Primary}" Content="Install recommended" Click="HookRec_Click" Margin="0,0,8,6"/>
-                    <Button Content="Latest" Click="HookLatest_Click" Margin="0,0,8,6"/>
-                    <Button Content="Undo" Click="HookRestore_Click" Margin="0,0,8,6"/>
-                  </WrapPanel>
-                </StackPanel>
-              </Border>
-            </UniformGrid>
-
-            <Border Style="{StaticResource CardBox}">
-              <StackPanel>
-                <TextBlock Style="{StaticResource CardTitle}" Text="In game"/>
-                <TextBlock Style="{StaticResource Sub}" Margin="0,6,0,0" TextWrapping="Wrap">
-                  <Run Text="F6"/><Run Foreground="#A79CBB" Text=" opens the menu  ·  "/>
-                  <Run Text="F9"/><Run Foreground="#A79CBB" Text=" Outfit Studio: Left/Right pick a look, Up/Down borrow a dressed NPC's outfit, Enter saves it for every NPC of that type  ·  "/>
-                  <Run Text="Missions → Mission Replay"/><Run Foreground="#A79CBB" Text=" plays a mission again without touching your save."/>
-                </TextBlock>
-              </StackPanel>
-            </Border>
+            <!-- Folder (small, at the bottom) -->
+            <DockPanel Margin="2,4,0,0">
+              <Button DockPanel.Dock="Right" Content="Change" Padding="10,4" Margin="0" Click="Browse_Click"/>
+              <TextBlock x:Name="FolderText" Style="{StaticResource Sub}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
           </StackPanel>
 
           <!-- SETTINGS -->
           <StackPanel x:Name="PageSettings" Visibility="Collapsed">
             <TextBlock Style="{StaticResource H1}" Text="Settings"/>
-            <TextBlock Style="{StaticResource Sub}" Margin="0,0,0,16" Text="Saved to Modesty6.ini. Change them with the game closed (the in-game menu writes the same file)."/>
+            <TextBlock Style="{StaticResource Sub}" Margin="0,0,0,18" Text="Changes save right away. Best with the game closed."/>
             <Border Style="{StaticResource CardBox}">
               <StackPanel>
                 <TextBlock Style="{StaticResource CardTitle}" Text="Modesty" Margin="0,0,0,6"/>
-                <CheckBox x:Name="SetOn" Style="{StaticResource Switch}" Content="Modesty on (no nudity, no bikinis, no underwear)"/>
-                <CheckBox x:Name="SetAuto" Style="{StaticResource Switch}" Content="Auto-dress revealing NPCs with a dressed NPC's outfit"/>
-                <CheckBox x:Name="SetPlayer" Style="{StaticResource Switch}" Content="Dress Jason &amp; Lucia when they show skin"/>
-                <DockPanel Margin="0,8,0,0">
-                  <ComboBox x:Name="SetRange" DockPanel.Dock="Right" Width="160" SelectedIndex="1">
-                    <ComboBoxItem Content="Near (lightest)"/><ComboBoxItem Content="Normal"/><ComboBoxItem Content="Far"/>
-                  </ComboBox>
-                  <TextBlock VerticalAlignment="Center" Text="Range around you"/>
-                </DockPanel>
-              </StackPanel>
-            </Border>
-            <Border Style="{StaticResource CardBox}">
-              <StackPanel>
-                <TextBlock Style="{StaticResource CardTitle}" Text="Menu &amp; player" Margin="0,0,0,6"/>
-                <DockPanel Margin="0,4,0,6">
-                  <ComboBox x:Name="SetKey" DockPanel.Dock="Right" Width="160">
-                    <ComboBoxItem Content="F6"/><ComboBoxItem Content="F4"/><ComboBoxItem Content="F7"/><ComboBoxItem Content="F8"/>
-                    <ComboBoxItem Content="F9"/><ComboBoxItem Content="F10"/><ComboBoxItem Content="F11"/>
-                  </ComboBox>
-                  <TextBlock VerticalAlignment="Center" Text="Menu key"/>
-                </DockPanel>
-                <DockPanel Margin="0,4,0,6">
-                  <ComboBox x:Name="SetSide" DockPanel.Dock="Right" Width="160">
-                    <ComboBoxItem Content="Left"/><ComboBoxItem Content="Right"/>
-                  </ComboBox>
-                  <TextBlock VerticalAlignment="Center" Text="Menu side"/>
-                </DockPanel>
-                <CheckBox x:Name="SetAutoTp" Style="{StaticResource Switch}" Content="Auto teleport to waypoint"/>
-                <CheckBox x:Name="SetGod" Style="{StaticResource Switch}" Content="God mode"/>
-                <CheckBox x:Name="SetWanted" Style="{StaticResource Switch}" Content="Never wanted"/>
-                <CheckBox x:Name="SetHud" Style="{StaticResource Switch}" Content="Show the powers HUD"/>
-              </StackPanel>
-            </Border>
-            <WrapPanel>
-              <Button Style="{StaticResource Primary}" Content="Save settings" Click="SaveSettings_Click"/>
-              <Button Content="Reset to defaults" Click="ResetSettings_Click"/>
-            </WrapPanel>
-          </StackPanel>
-
-          <!-- OUTFITS -->
-          <StackPanel x:Name="PageOutfits" Visibility="Collapsed">
-            <TextBlock Style="{StaticResource H1}" Text="Saved outfits"/>
-            <TextBlock Style="{StaticResource Sub}" Margin="0,0,0,16" Text="Outfits you saved in game with the Outfit Studio (F9). Every NPC of that type wears its outfit."/>
-            <ListView x:Name="OutfitList" Height="330" SelectionMode="Extended">
-              <ListView.View>
-                <GridView>
-                  <GridViewColumn Header="NPC type" Width="300" DisplayMemberBinding="{Binding Npc}"/>
-                  <GridViewColumn Header="Wears the outfit of" Width="300" DisplayMemberBinding="{Binding Source}"/>
-                  <GridViewColumn Header="Look" Width="60" DisplayMemberBinding="{Binding Look}"/>
-                </GridView>
-              </ListView.View>
-            </ListView>
-            <WrapPanel Margin="0,12,0,0">
-              <Button Content="Remove selected" Click="RemoveOutfit_Click"/>
-              <Button Content="Clear all" Click="ClearOutfits_Click"/>
-              <Button Content="Refresh" Click="Refresh_Click"/>
-            </WrapPanel>
-          </StackPanel>
-
-          <!-- MODS -->
-          <StackPanel x:Name="PageMods" Visibility="Collapsed">
-            <TextBlock Style="{StaticResource H1}" Text="Mods"/>
-            <TextBlock Style="{StaticResource Sub}" Margin="0,0,0,16" Text="Everything in your mods folder. Turning one off moves it to mods\_disabled (nothing is deleted)."/>
-            <ListView x:Name="ModList" Height="330">
-              <ListView.View>
-                <GridView>
-                  <GridViewColumn Header="File" Width="300" DisplayMemberBinding="{Binding Name}"/>
-                  <GridViewColumn Header="Kind" Width="180" DisplayMemberBinding="{Binding Kind}"/>
-                  <GridViewColumn Header="Status" Width="80" DisplayMemberBinding="{Binding Status}"/>
-                </GridView>
-              </ListView.View>
-            </ListView>
-            <WrapPanel Margin="0,12,0,0">
-              <Button Style="{StaticResource Primary}" Content="Turn on / off" Click="ToggleMod_Click"/>
-              <Button Content="Open mods folder" Click="OpenMods_Click"/>
-              <Button Content="Open Modesty6.log" Click="OpenModLog_Click"/>
-              <Button Content="Open ViceHook.log" Click="OpenHookLog_Click"/>
-            </WrapPanel>
-          </StackPanel>
-
-          <!-- SAVES -->
-          <StackPanel x:Name="PageSaves" Visibility="Collapsed">
-            <TextBlock Style="{StaticResource H1}" Text="Save backups"/>
-            <TextBlock x:Name="SavesInfo" Style="{StaticResource Sub}" Margin="0,0,0,16" Text="…"/>
-            <ListView x:Name="SaveList" Height="300">
-              <ListView.View>
-                <GridView>
-                  <GridViewColumn Header="Backup" Width="420" DisplayMemberBinding="{Binding Label}"/>
-                </GridView>
-              </ListView.View>
-            </ListView>
-            <WrapPanel Margin="0,12,0,0">
-              <Button Style="{StaticResource Primary}" Content="Back up now" Click="BackupNow_Click"/>
-              <Button Content="Restore selected" Click="Restore_Click"/>
-              <Button Content="Open backups folder" Click="OpenBackups_Click"/>
-            </WrapPanel>
-          </StackPanel>
-
-          <!-- ABOUT -->
-          <StackPanel x:Name="PageAbout" Visibility="Collapsed">
-            <TextBlock Style="{StaticResource H1}" Text="About"/>
-            <Border Style="{StaticResource CardBox}">
-              <StackPanel>
-                <TextBlock x:Name="AboutVersion" Style="{StaticResource CardTitle}"/>
-                <TextBlock Style="{StaticResource Sub}" Margin="0,6,0,12" Text="A modesty mod for GTA VI story mode on PC (Xbox Series build 1.0.2.1 under VODKA, larp, VIctory or darner): no nudity, no bikinis, no underwear, plus a full mod menu. Single player only."/>
-                <CheckBox x:Name="AutoUpdate" Style="{StaticResource Switch}" Content="Check for updates when the Manager opens" Click="AutoUpdate_Click"/>
-                <WrapPanel Margin="0,10,0,0">
-                  <Button Style="{StaticResource Primary}" Content="Check for updates" Click="CheckUpdates_Click"/>
-                  <Button Content="GitHub page" Click="GitHub_Click"/>
+                <CheckBox x:Name="SetOn" Style="{StaticResource Switch}" Content="No nudity, no bikinis, no underwear" Click="Setting_Changed"/>
+                <CheckBox x:Name="SetAuto" Style="{StaticResource Switch}" Content="Dress revealing NPCs automatically" Click="Setting_Changed"/>
+                <CheckBox x:Name="SetPlayer" Style="{StaticResource Switch}" Content="Dress Jason &amp; Lucia" Click="Setting_Changed"/>
+                <TextBlock Text="How far around you" Margin="0,12,0,6"/>
+                <WrapPanel x:Name="SetRange">
+                  <RadioButton Style="{StaticResource Seg}" GroupName="range" Content="Near" Click="Setting_Changed"/>
+                  <RadioButton Style="{StaticResource Seg}" GroupName="range" Content="Normal" Click="Setting_Changed"/>
+                  <RadioButton Style="{StaticResource Seg}" GroupName="range" Content="Far" Click="Setting_Changed"/>
                 </WrapPanel>
               </StackPanel>
             </Border>
             <Border Style="{StaticResource CardBox}">
               <StackPanel>
-                <TextBlock Style="{StaticResource CardTitle}" Text="Credits"/>
-                <TextBlock Style="{StaticResource Sub}" Margin="0,6,0,0" Text="ViceHook by 0x000NULL (MIT) · game research and NPC/vehicle/place lists from Kerosene by ACDevkit (MIT) · vicerpf by 0x000NULL. Never use mods online."/>
+                <TextBlock Style="{StaticResource CardTitle}" Text="Menu" Margin="0,0,0,6"/>
+                <TextBlock Text="Menu key" Margin="0,4,0,6"/>
+                <WrapPanel x:Name="SetKey">
+                  <RadioButton Style="{StaticResource Seg}" GroupName="key" Content="F6" Click="Setting_Changed" Margin="0,0,6,6"/>
+                  <RadioButton Style="{StaticResource Seg}" GroupName="key" Content="F4" Click="Setting_Changed" Margin="0,0,6,6"/>
+                  <RadioButton Style="{StaticResource Seg}" GroupName="key" Content="F7" Click="Setting_Changed" Margin="0,0,6,6"/>
+                  <RadioButton Style="{StaticResource Seg}" GroupName="key" Content="F8" Click="Setting_Changed" Margin="0,0,6,6"/>
+                  <RadioButton Style="{StaticResource Seg}" GroupName="key" Content="F9" Click="Setting_Changed" Margin="0,0,6,6"/>
+                  <RadioButton Style="{StaticResource Seg}" GroupName="key" Content="F10" Click="Setting_Changed" Margin="0,0,6,6"/>
+                  <RadioButton Style="{StaticResource Seg}" GroupName="key" Content="F11" Click="Setting_Changed" Margin="0,0,6,6"/>
+                </WrapPanel>
+                <TextBlock Text="Menu side" Margin="0,8,0,6"/>
+                <WrapPanel x:Name="SetSide">
+                  <RadioButton Style="{StaticResource Seg}" GroupName="side" Content="Left" Click="Setting_Changed"/>
+                  <RadioButton Style="{StaticResource Seg}" GroupName="side" Content="Right" Click="Setting_Changed"/>
+                </WrapPanel>
               </StackPanel>
             </Border>
+            <Border Style="{StaticResource CardBox}">
+              <StackPanel>
+                <TextBlock Style="{StaticResource CardTitle}" Text="Player" Margin="0,0,0,6"/>
+                <CheckBox x:Name="SetAutoTp" Style="{StaticResource Switch}" Content="Teleport to waypoint automatically" Click="Setting_Changed"/>
+                <CheckBox x:Name="SetGod" Style="{StaticResource Switch}" Content="God mode" Click="Setting_Changed"/>
+                <CheckBox x:Name="SetWanted" Style="{StaticResource Switch}" Content="Never wanted" Click="Setting_Changed"/>
+                <CheckBox x:Name="SetHud" Style="{StaticResource Switch}" Content="Show the powers list on screen" Click="Setting_Changed"/>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource CardBox}">
+              <StackPanel>
+                <TextBlock Style="{StaticResource CardTitle}" Text="This app" Margin="0,0,0,6"/>
+                <CheckBox x:Name="AutoUpdate" Style="{StaticResource Switch}" Content="Check for updates when it opens" Click="AutoUpdate_Click"/>
+                <WrapPanel Margin="0,10,0,0">
+                  <Button Content="Check for updates" Click="CheckUpdates_Click"/>
+                  <Button Content="Reset settings" Click="ResetSettings_Click"/>
+                  <Button Content="GitHub" Click="GitHub_Click"/>
+                </WrapPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- OUTFITS -->
+          <StackPanel x:Name="PageOutfits" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource H1}" Text="Outfits"/>
+            <TextBlock Style="{StaticResource Sub}" Margin="0,0,0,18" Text="Outfits you saved in game with F9. Click one and remove it to go back to auto."/>
+            <TextBlock x:Name="OutfitEmpty" Style="{StaticResource Sub}" Text="Nothing saved yet. In game, walk up to an NPC and press F9." Visibility="Collapsed" Margin="0,0,0,12"/>
+            <ItemsControl x:Name="OutfitList">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Style="{StaticResource CardBox}" Padding="14,10" Margin="0,0,0,8">
+                    <DockPanel>
+                      <Button DockPanel.Dock="Right" Content="Remove" Padding="10,4" Margin="0" Tag="{Binding Key}" Click="RemoveOutfit_Click" VerticalAlignment="Center"/>
+                      <StackPanel>
+                        <TextBlock Text="{Binding Npc}" FontWeight="SemiBold"/>
+                        <TextBlock Style="{StaticResource Sub}" FontSize="12" Text="{Binding Detail}"/>
+                      </StackPanel>
+                    </DockPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+          <!-- MODS -->
+          <StackPanel x:Name="PageMods" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource H1}" Text="Mods"/>
+            <TextBlock Style="{StaticResource Sub}" Margin="0,0,0,18" Text="Everything in your mods folder. The switch turns a mod on or off (nothing is deleted)."/>
+            <ItemsControl x:Name="ModList">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Style="{StaticResource CardBox}" Padding="14,10" Margin="0,0,0,8">
+                    <DockPanel>
+                      <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" Margin="0" IsChecked="{Binding Enabled, Mode=OneWay}" Tag="{Binding}" Click="ToggleMod_Click" VerticalAlignment="Center"/>
+                      <StackPanel>
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                        <TextBlock Style="{StaticResource Sub}" FontSize="12" Text="{Binding Kind}"/>
+                      </StackPanel>
+                    </DockPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <WrapPanel Margin="0,8,0,0">
+              <Button Content="Open mods folder" Click="OpenMods_Click"/>
+              <Button Content="Modesty log" Click="OpenModLog_Click"/>
+              <Button Content="ViceHook log" Click="OpenHookLog_Click"/>
+            </WrapPanel>
+            <Border Style="{StaticResource CardBox}" Margin="0,16,0,0">
+              <StackPanel>
+                <TextBlock Style="{StaticResource CardTitle}" Text="Advanced"/>
+                <TextBlock Style="{StaticResource Sub}" Margin="0,3,0,10" Text="Newest ViceHook (can crash on some VODKA versions), put the previous ViceHook back, or remove Modesty 6."/>
+                <WrapPanel>
+                  <Button Content="Newest ViceHook" Click="HookLatest_Click"/>
+                  <Button Content="Undo ViceHook" Click="HookRestore_Click"/>
+                  <Button x:Name="UninstallModBtn" Content="Uninstall Modesty 6" Click="UninstallMod_Click"/>
+                </WrapPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- SAVES -->
+          <StackPanel x:Name="PageSaves" Visibility="Collapsed">
+            <TextBlock Style="{StaticResource H1}" Text="Saves"/>
+            <TextBlock x:Name="SavesInfo" Style="{StaticResource Sub}" Margin="0,0,0,14" Text="…"/>
+            <WrapPanel Margin="0,0,0,14">
+              <Button Style="{StaticResource Primary}" Content="Back up now" Click="BackupNow_Click"/>
+              <Button Content="Open backups folder" Click="OpenBackups_Click"/>
+            </WrapPanel>
+            <TextBlock x:Name="SaveEmpty" Style="{StaticResource Sub}" Text="No backups yet." Visibility="Collapsed"/>
+            <ItemsControl x:Name="SaveList">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Style="{StaticResource CardBox}" Padding="14,10" Margin="0,0,0,8">
+                    <DockPanel>
+                      <Button DockPanel.Dock="Right" Content="Restore" Padding="10,4" Margin="0" Tag="{Binding}" Click="Restore_Click" VerticalAlignment="Center"/>
+                      <TextBlock Text="{Binding Label}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
           </StackPanel>
         </Grid>
       </ScrollViewer>
@@ -239,7 +245,7 @@
       <!-- Status bar -->
       <Border Grid.Row="2" Background="{StaticResource Side}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="18,8">
         <DockPanel>
-          <ProgressBar x:Name="Progress" DockPanel.Dock="Right" Width="180" Height="6" Minimum="0" Maximum="1" Visibility="Collapsed"
+          <ProgressBar x:Name="Progress" DockPanel.Dock="Right" Width="160" Height="6" Minimum="0" Maximum="1" Visibility="Collapsed"
                        Foreground="{StaticResource Accent}" Background="{StaticResource Line}" BorderThickness="0"/>
           <TextBlock x:Name="StatusText" Style="{StaticResource Sub}" Text="Ready"/>
         </DockPanel>

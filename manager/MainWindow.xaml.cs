@@ -8,7 +8,7 @@ using Modesty6Manager.Core;
 
 namespace Modesty6Manager;
 
-public record OutfitRow(string Key, string Npc, string Source, string Look);
+public record OutfitRow(string Key, string Npc, string Detail);
 
 public partial class MainWindow : Window
 {
@@ -17,15 +17,16 @@ public partial class MainWindow : Window
     static string CfgPath => Path.Combine(Paths.AppData, "settings.json");
     Release _update;
 
-    string Mods => (FolderBox.SelectedItem as ModsFolder)?.Path;
+    string _mods;
+    string Mods => _mods;
+    bool _loading;
     string IniPath => Mods == null ? null : Path.Combine(Mods, "Modesty6.ini");
 
     public MainWindow()
     {
         InitializeComponent();
         LoadCfg();
-        VersionText.Text = $"v{Installer.ModVersionBundled}";
-        AboutVersion.Text = $"Modesty 6 Manager v{Installer.ModVersionBundled}";
+        VersionText.Text = $"Manager v{Installer.ModVersionBundled}";
         AutoUpdate.IsChecked = _cfg.AutoUpdate;
         FillFolders();
         Loaded += async (_, _) => { if (_cfg.AutoUpdate) await CheckUpdates(false); };
@@ -67,7 +68,7 @@ public partial class MainWindow : Window
     {
         if (PageHome == null) return;
         var tag = (string)((RadioButton)sender).Tag;
-        foreach (var p in new FrameworkElement[] { PageHome, PageSettings, PageOutfits, PageMods, PageSaves, PageAbout })
+        foreach (var p in new FrameworkElement[] { PageHome, PageSettings, PageOutfits, PageMods, PageSaves })
             p.Visibility = (string)p.Name == "Page" + tag ? Visibility.Visible : Visibility.Collapsed;
         RefreshAll();
     }
@@ -76,24 +77,15 @@ public partial class MainWindow : Window
     void FillFolders()
     {
         var list = Paths.FindModsFolders();
-        if (!string.IsNullOrEmpty(_cfg.ModsFolder) && !list.Any(f => f.Path.Equals(_cfg.ModsFolder, StringComparison.OrdinalIgnoreCase)))
-            list.Insert(0, new ModsFolder("Custom", _cfg.ModsFolder));
-        FolderBox.ItemsSource = list;
-        var pick = list.FirstOrDefault(f => f.Path.Equals(_cfg.ModsFolder ?? "", StringComparison.OrdinalIgnoreCase))
-                   ?? list.FirstOrDefault(f => Directory.Exists(f.Path)) ?? list.FirstOrDefault();
-        FolderBox.SelectedItem = pick;
-        if (pick == null) Status("No mods folder found: run your layer (VODKA…) once, or use Browse.");
-    }
-    void FolderBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (Mods == null) return;
-        _cfg.ModsFolder = Mods;
-        SaveCfg();
+        _mods = !string.IsNullOrEmpty(_cfg.ModsFolder) ? _cfg.ModsFolder
+              : (list.FirstOrDefault(f => Directory.Exists(f.Path)) ?? list.FirstOrDefault())?.Path;
+        FolderText.Text = _mods == null ? "No mods folder found. Run VODKA once, or click Change." : "Mods folder: " + _mods;
+        if (_mods == null) Status("No mods folder found: run your layer (VODKA…) once, or click Change.");
         RefreshAll();
     }
     void Browse_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "Pick your layer's mods folder" };
+        var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "Pick your layer's mods folder (for VODKA: AppData\\Local\\VODKA\\mods)" };
         if (dlg.ShowDialog(this) != true) return;
         _cfg.ModsFolder = dlg.FolderName;
         SaveCfg();
@@ -109,6 +101,7 @@ public partial class MainWindow : Window
         if (PageSettings.Visibility == Visibility.Visible) LoadSettings();
         if (PageOutfits.Visibility == Visibility.Visible) LoadOutfits();
         if (PageMods.Visibility == Visibility.Visible) ModList.ItemsSource = Installer.ListMods(Mods);
+        UninstallModBtn.IsEnabled = Installer.ModVersionInstalled(Mods) != null;
         if (PageSaves.Visibility == Visibility.Visible) LoadSaves();
     }
     void Refresh_Click(object sender, RoutedEventArgs e) => RefreshAll();
@@ -119,37 +112,39 @@ public partial class MainWindow : Window
         var bundled = Installer.ModVersionBundled;
         if (installed == null)
         {
-            ModStatus.Text = $"Not installed. This Manager has v{bundled}.";
+            ModStatus.Text = "Not installed yet.";
             InstallModBtn.Content = "Install";
             Dot(ModDot, "Dim");
         }
         else if (installed != bundled)
         {
-            ModStatus.Text = $"Installed: v{installed}. Update to v{bundled}.";
+            ModStatus.Text = $"v{installed} installed. v{bundled} is ready.";
             InstallModBtn.Content = "Update";
             Dot(ModDot, "Gold");
         }
         else
         {
-            ModStatus.Text = $"Installed: v{installed} (up to date).";
+            ModStatus.Text = $"v{installed} installed. All good.";
             InstallModBtn.Content = "Reinstall";
             Dot(ModDot, "Good");
         }
-        UninstallModBtn.IsEnabled = installed != null;
 
         var hook = Installer.ViceHookVersion(Mods);
         if (hook == null)
         {
-            HookStatus.Text = "Not installed. Modesty 6 needs it to run.";
+            HookStatus.Text = "Not installed yet.";
+            HookRecBtn.Content = "Install";
             Dot(HookDot, "Bad");
         }
         else
         {
-            var missions = Installer.ViceHookHasMissions(hook) ? "mission skip & replay: yes" : "too old for mission replay";
-            HookStatus.Text = $"Installed: {hook} · {missions}. Recommended: {Installer.RecommendedViceHook}.";
-            Dot(HookDot, Installer.ViceHookHasMissions(hook) ? "Good" : "Gold");
+            var ok = Installer.ViceHookHasMissions(hook);
+            HookStatus.Text = ok ? $"{hook} installed. All good." : $"{hook} installed, but too old for Mission Replay.";
+            HookRecBtn.Content = ok ? "Reinstall" : "Update";
+            Dot(HookDot, ok ? "Good" : "Gold");
         }
         PlayBtn.IsEnabled = Paths.FindLauncher(Mods) != null;
+        try { KeyMenuText.Text = new[] { "F6", "F4", "F7", "F8", "F9", "F10", "F11" }[Math.Clamp(new Ini(IniPath).GetInt("menu.key", 0), 0, 6)]; } catch { }
     }
 
     // ---------------------------------------------------------------- Modesty 6
@@ -169,7 +164,7 @@ public partial class MainWindow : Window
     void UninstallMod_Click(object sender, RoutedEventArgs e)
     {
         if (!NeedFolder() || !GameClosed()) return;
-        if (!Ask("Uninstall Modesty 6? Your settings and saved outfits stay (Modesty6.ini).")) return;
+        if (!Ask("Remove Modesty 6? Your settings and saved outfits stay.")) return;
         try { Installer.UninstallMod(Mods, false); Status("Modesty 6 uninstalled"); }
         catch (Exception ex) { Warn("Couldn't uninstall: " + ex.Message); }
         RefreshAll();
@@ -215,37 +210,41 @@ public partial class MainWindow : Window
     }
 
     // ---------------------------------------------------------------- Settings page
+    static void SetSeg(Panel p, int i) { var rb = p.Children.OfType<RadioButton>().ToList(); if (rb.Count > 0) rb[Math.Clamp(i, 0, rb.Count - 1)].IsChecked = true; }
+    static int GetSeg(Panel p) { var rb = p.Children.OfType<RadioButton>().ToList(); return Math.Max(0, rb.FindIndex(r => r.IsChecked == true)); }
+
     void LoadSettings()
     {
+        _loading = true;
         var i = new Ini(IniPath);
         SetOn.IsChecked = i.GetBool("modesty.on", true);
         SetAuto.IsChecked = i.GetBool("modesty.auto", true);
         SetPlayer.IsChecked = i.GetBool("modesty.player", true);
-        SetRange.SelectedIndex = Math.Clamp(i.GetInt("modesty.range", 1), 0, 2);
-        SetKey.SelectedIndex = Math.Clamp(i.GetInt("menu.key", 0), 0, 6);
-        SetSide.SelectedIndex = Math.Clamp(i.GetInt("menu.side", 0), 0, 1);
+        SetSeg(SetRange, i.GetInt("modesty.range", 1));
+        SetSeg(SetKey, i.GetInt("menu.key", 0));
+        SetSeg(SetSide, i.GetInt("menu.side", 0));
         SetAutoTp.IsChecked = i.GetBool("tp.auto", false);
         SetGod.IsChecked = i.GetBool("player.god", false);
         SetWanted.IsChecked = i.GetBool("player.neverwanted", false);
         SetHud.IsChecked = i.GetBool("menu.hud", true);
+        _loading = false;
     }
-    void SaveSettings_Click(object sender, RoutedEventArgs e)
+    void Setting_Changed(object sender, RoutedEventArgs e)
     {
-        if (!NeedFolder()) return;
-        if (Installer.GameRunning() && !Ask("The game is running: it may write its own settings over these when it closes. Save anyway?")) return;
+        if (_loading || !NeedFolder()) return;
         var i = new Ini(IniPath);
         i.Set("modesty.on", SetOn.IsChecked == true);
         i.Set("modesty.auto", SetAuto.IsChecked == true);
         i.Set("modesty.player", SetPlayer.IsChecked == true);
-        i.Set("modesty.range", SetRange.SelectedIndex);
-        i.Set("menu.key", SetKey.SelectedIndex);
-        i.Set("menu.side", SetSide.SelectedIndex);
+        i.Set("modesty.range", GetSeg(SetRange));
+        i.Set("menu.key", GetSeg(SetKey));
+        i.Set("menu.side", GetSeg(SetSide));
         i.Set("tp.auto", SetAutoTp.IsChecked == true);
         i.Set("player.god", SetGod.IsChecked == true);
         i.Set("player.neverwanted", SetWanted.IsChecked == true);
         i.Set("menu.hud", SetHud.IsChecked == true);
         i.Save();
-        Status("Settings saved");
+        Status(Installer.GameRunning() ? "Saved (restart the game to be sure it uses them)" : "Saved");
     }
     void ResetSettings_Click(object sender, RoutedEventArgs e)
     {
@@ -262,40 +261,33 @@ public partial class MainWindow : Window
     void LoadOutfits()
     {
         var rows = new List<OutfitRow>();
+        string Name(string h) => ulong.TryParse(h, System.Globalization.NumberStyles.HexNumber, null, out var k) ? ModelNames.Name(k) : h;
         foreach (var kv in new Ini(IniPath).WithPrefix("outfit."))
         {
-            var hex = kv.Key["outfit.".Length..];
             var p = kv.Value.Split(':');
-            string Name(string h) => ulong.TryParse(h, System.Globalization.NumberStyles.HexNumber, null, out var k) ? ModelNames.Name(k) : h;
-            rows.Add(new OutfitRow(kv.Key, Name(hex), p.Length > 0 ? Name(p[0]) : "?", p.Length > 1 ? (int.TryParse(p[1], out var l) ? (l + 1).ToString() : p[1]) : "?"));
+            var src = p.Length > 0 ? Name(p[0]) : "?";
+            var look = p.Length > 1 && int.TryParse(p[1], out var l) ? (l + 1).ToString() : "?";
+            var npc = Name(kv.Key["outfit.".Length..]);
+            rows.Add(new OutfitRow(kv.Key, npc, src == npc ? $"its own look {look}" : $"wears look {look} of {src}"));
         }
         OutfitList.ItemsSource = rows.OrderBy(r => r.Npc).ToList();
+        OutfitEmpty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
     void RemoveOutfit_Click(object sender, RoutedEventArgs e)
     {
-        var sel = OutfitList.SelectedItems.Cast<OutfitRow>().ToList();
-        if (sel.Count == 0 || !NeedFolder()) return;
+        if (!NeedFolder() || ((FrameworkElement)sender).Tag is not string key) return;
         var i = new Ini(IniPath);
-        foreach (var r in sel) i.Remove(r.Key);
+        i.Remove(key);
         i.Save();
         LoadOutfits();
-        Status($"Removed {sel.Count} saved outfit(s)");
-    }
-    void ClearOutfits_Click(object sender, RoutedEventArgs e)
-    {
-        if (!NeedFolder() || !Ask("Remove every saved outfit?")) return;
-        var i = new Ini(IniPath);
-        foreach (var kv in i.WithPrefix("outfit.")) i.Remove(kv.Key);
-        i.Save();
-        LoadOutfits();
-        Status("Saved outfits cleared");
+        Status("Outfit removed");
     }
 
     // ---------------------------------------------------------------- Mods page
     void ToggleMod_Click(object sender, RoutedEventArgs e)
     {
-        if (ModList.SelectedItem is not ModFile m || !NeedFolder() || !GameClosed()) return;
-        if (m.Enabled && m.Kind == "Script hook" && !Ask("Turning ViceHook off turns off every plugin, Modesty 6 too. Continue?")) return;
+        if (((FrameworkElement)sender).Tag is not ModFile m || !NeedFolder() || !GameClosed()) { ModList.ItemsSource = Mods == null ? null : Installer.ListMods(Mods); return; }
+        if (m.Enabled && m.Kind == "Script hook" && !Ask("Turning ViceHook off turns off every plugin, Modesty 6 too. Continue?")) { ModList.ItemsSource = Installer.ListMods(Mods); return; }
         try { Installer.Toggle(Mods, m); Status($"{m.Name} turned {(m.Enabled ? "off" : "on")}"); }
         catch (Exception ex) { Warn(ex.Message); }
         ModList.ItemsSource = Installer.ListMods(Mods);
@@ -317,8 +309,10 @@ public partial class MainWindow : Window
         var d = DataDir;
         SavesInfo.Text = d == null
             ? "Couldn't find your layer's data folder (where saves live). Play once, then come back."
-            : $"Saves live in {d}. Mission Replay backs them up by itself; you can also back up here. Restore with the game closed.";
-        SaveList.ItemsSource = d == null ? null : Saves.List(d);
+            : "Mission Replay backs up your saves by itself. You can also do it here. Restore only with the game closed.";
+        var list = d == null ? new List<SaveBackup>() : Saves.List(d);
+        SaveList.ItemsSource = list;
+        SaveEmpty.Visibility = list.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
     void BackupNow_Click(object sender, RoutedEventArgs e)
     {
@@ -329,7 +323,7 @@ public partial class MainWindow : Window
     }
     void Restore_Click(object sender, RoutedEventArgs e)
     {
-        if (SaveList.SelectedItem is not SaveBackup b || DataDir == null || !GameClosed()) return;
+        if (((FrameworkElement)sender).Tag is not SaveBackup b || DataDir == null || !GameClosed()) return;
         if (!Ask($"Put back the saves from {b.When:yyyy-MM-dd HH:mm}? Your current saves are backed up first.")) return;
         try { Saves.Restore(DataDir, b); Status("Saves restored"); }
         catch (Exception ex) { Warn("Couldn't restore: " + ex.Message); }
