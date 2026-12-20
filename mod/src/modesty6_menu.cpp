@@ -28,7 +28,7 @@
 #include "storylist.h"
 
 #ifndef M6_VERSION
-#define M6_VERSION "6.6.0"
+#define M6_VERSION "6.6.1"
 #endif
 
 namespace m6 {
@@ -1127,7 +1127,7 @@ void drawHud() {
     addr(s_strength, "SUPER STRENGTH", col::pink);
     addr(s_iron, "IRON BODY", col::gold);
     addr(g_slowmo, "BULLET TIME", col::gold);
-    addr(s_god, "GOD MODE", col::violet);
+    addr(s_god, "INVINCIBILITY", col::violet);
     addr(s_invisible, "INVISIBLE", col::violet);
     addr(s_neverWanted, "NEVER WANTED", col::violet);
     if (!n) return;
@@ -1157,7 +1157,7 @@ void buildMenu() {
     link(g_home, "Modesty", "Dresses everyone in bikinis, underwear or nothing. On by default.", modesty, [] { return modestyStatus(); });
     link(g_home, "Teleport", "Waypoint, auto teleport, 1400+ places.", teleport, [] { return std::string(s_autoTp ? "AUTO" : ""); });
     link(g_home, "Missions", "Skip missions, auto-skip, mission replay.", missions);
-    link(g_home, "Player", "God mode, invisible, wanted level, health.", player);
+    link(g_home, "Player", "Invincibility, invisible, wanted level, health.", player);
     link(g_home, "Vehicles", "Spawn any vehicle, repair, flip, nitro.", vehicles);
     link(g_home, "Weapons", "Weapon packs and infinite ammo.", weapons);
     link(g_home, "World", "Time, weather, gravity, game speed.", world);
@@ -1208,7 +1208,7 @@ void buildMenu() {
 
     // Player
     header(player, "Cheats");
-    toggle(player, "God Mode", "Nothing can hurt you.", &s_god, nullptr, "player.god");
+    toggle(player, "Invincibility", "Nothing can hurt you.", &s_god, nullptr, "player.god");
     toggle(player, "Invisible", "Nobody can see you.", &s_invisible, [] { if (!s_invisible) ENTITY::SET_ENTITY_VISIBLE(me(), TRUE); }, "player.invisible");
     toggle(player, "No Ragdoll", "You never fall over.", &s_noRagdoll, [] { if (!s_noRagdoll && !s_iron) PED::SET_PED_CAN_RAGDOLL(me(), TRUE); }, "player.noragdoll");
     header(player, "Police");

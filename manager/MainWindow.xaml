@@ -171,7 +171,7 @@
               <StackPanel>
                 <TextBlock Style="{StaticResource CardTitle}" Text="Player" Margin="0,0,0,6"/>
                 <CheckBox x:Name="SetAutoTp" Style="{StaticResource Switch}" Content="Teleport to waypoint automatically" Click="Setting_Changed"/>
-                <CheckBox x:Name="SetGod" Style="{StaticResource Switch}" Content="God mode" Click="Setting_Changed"/>
+                <CheckBox x:Name="SetGod" Style="{StaticResource Switch}" Content="Invincibility" Click="Setting_Changed"/>
                 <CheckBox x:Name="SetWanted" Style="{StaticResource Switch}" Content="Never wanted" Click="Setting_Changed"/>
                 <CheckBox x:Name="SetHud" Style="{StaticResource Switch}" Content="Show the powers list on screen" Click="Setting_Changed"/>
               </StackPanel>

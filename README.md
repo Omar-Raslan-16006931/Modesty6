@@ -23,7 +23,7 @@ The Manager checks for updates every time it opens and updates itself.
 
 ## The Manager
 - Install / update / uninstall Modesty 6 · install ViceHook from its official GitHub (recommended or latest), undo
-- Settings (Modesty, auto-dress, range, menu key, god mode…) · saved outfits list · turn mods on/off
+- Settings (Modesty, auto-dress, range, keybinds, invincibility…) · saved outfits list · turn mods on/off
 - Save backups and restore · open logs · Play button · auto update
 
 > Single-player only. Never use mods online.
