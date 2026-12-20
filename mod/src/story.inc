@@ -100,8 +100,12 @@ std::string layerDataDir() {
     d = envStr("LOCALAPPDATA") + "\\larp\\data";
     return dirExists(d) ? d : "";
 }
+void makeDirs(const std::string& d) {  // every missing folder on the way
+    for (size_t i = 3; i <= d.size(); ++i)
+        if (i == d.size() || d[i] == '\\' || d[i] == '/') CreateDirectoryA(d.substr(0, i).c_str(), nullptr);
+}
 int copyTree(const std::string& from, const std::string& to) {
-    CreateDirectoryA(to.c_str(), nullptr);
+    makeDirs(to);
     WIN32_FIND_DATAA fd;
     HANDLE h = FindFirstFileA((from + "\\*").c_str(), &fd);
     if (h == INVALID_HANDLE_VALUE) return 0;

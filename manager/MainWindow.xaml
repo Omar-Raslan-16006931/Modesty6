@@ -250,7 +250,7 @@
           <!-- SAVES -->
           <StackPanel x:Name="PageSaves" Visibility="Collapsed">
             <TextBlock Style="{StaticResource H1}" Text="Saves"/>
-            <TextBlock Style="{StaticResource Sub}" Margin="0,0,0,16" Text="Duplicate a save to a free slot, then change it however you want with Save Garage. Do it with the game closed."/>
+            <TextBlock Style="{StaticResource Sub}" Margin="0,0,0,16" Text="1) Duplicate a save to get a new slot.  2) Change story / money… opens the save editor in your browser: open your saves folder, pick the new slot, skip to any mission (or back), then write it back.  Game closed for all of this."/>
 
             <TextBlock Style="{StaticResource CardTitle}" Text="Your save slots" Margin="0,0,0,8"/>
             <TextBlock x:Name="SlotEmpty" Style="{StaticResource Sub}" Text="No saves found yet. Play and save once." Visibility="Collapsed" Margin="0,0,0,8"/>
@@ -270,7 +270,8 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
             <WrapPanel Margin="0,6,0,22">
-              <Button Style="{StaticResource Primary}" Content="Edit with Save Garage" Click="SaveGarage_Click"/>
+              <Button Style="{StaticResource Primary}" Content="Change story / money…" Click="SaveEditor_Click"/>
+              <Button Content="Save Garage" Click="SaveGarage_Click"/>
               <Button Content="Open saves folder" Click="OpenSaves_Click"/>
             </WrapPanel>
 

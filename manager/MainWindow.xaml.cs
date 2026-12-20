@@ -440,6 +440,21 @@ public partial class MainWindow : Window
         catch (Exception ex) { Warn("Couldn't duplicate: " + ex.Message); }
         LoadSaves();
     }
+    void SaveEditor_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataDir == null) { Warn("No saves found yet."); return; }
+        var title = Directory.GetDirectories(DataDir).FirstOrDefault(d => Directory.Exists(Path.Combine(d, "saves")));
+        try { if (title != null) Clipboard.SetText(title); } catch { }
+        Open("https://projects.ethanaldrich.net/gta6-save-editor/");
+        MessageBox.Show(this,
+            "The save editor opens in your browser (it runs on your PC, nothing gets uploaded). Use Chrome or Edge.\n\n" +
+            "1. Pick the larp / VODKA option and open your saves folder (its path is copied, just paste it):\n   " + (title ?? "(not found)") + "\n" +
+            "2. Pick the slot you duplicated.\n" +
+            "3. Story: skip to any chapter or mission, or go back. Change money and more if you want.\n" +
+            "4. Click \"Open saves folder to write back\" (or download and unzip it into that same folder).\n\n" +
+            "Your saves are backed up when you Duplicate; Restore is under Backups.",
+            "Change story / money");
+    }
     void SaveGarage_Click(object sender, RoutedEventArgs e)
     {
         var exe = Saves.FindSaveGarage();
