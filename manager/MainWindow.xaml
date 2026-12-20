@@ -30,7 +30,7 @@
           <Button Content="📞  Phone call" HorizontalAlignment="Stretch" Margin="0,0,0,8" Click="Call_Click"/>
           <Button Style="{StaticResource Ghost}" Content="⟳  Check for updates" HorizontalAlignment="Stretch" Margin="0,0,0,10" Click="CheckUpdates_Click"/>
           <Button x:Name="PlayBtn" Style="{StaticResource Primary}" Content="▶  PLAY" FontSize="16" Padding="0,13" Margin="0" Click="Play_Click">
-            <Button.Effect><DropShadowEffect Color="#E8364F" BlurRadius="22" ShadowDepth="0" Opacity="0.55"/></Button.Effect>
+            <Button.Effect><DropShadowEffect Color="#D81B60" BlurRadius="22" ShadowDepth="0" Opacity="0.55"/></Button.Effect>
           </Button>
         </StackPanel>
       </DockPanel>
@@ -65,9 +65,9 @@
             <Border CornerRadius="16" Padding="24,22" Margin="0,0,0,16" Background="{StaticResource Sunset}">
               <Grid>
                 <StackPanel>
-                  <TextBlock Text="Welcome back" Foreground="#DDFFFFFF" FontSize="13"/>
+                  <TextBlock Text="Welcome back" Foreground="#F0FFFFFF" FontSize="13"/>
                   <TextBlock Text="Modesty 6" Foreground="White" FontSize="30" FontWeight="Bold"/>
-                  <TextBlock x:Name="HeroText" Text="Install both, then press Play." Foreground="#EEFFFFFF" FontSize="13" Margin="0,2,0,0"/>
+                  <TextBlock x:Name="HeroText" Text="Install both, then press Play." Foreground="White" FontSize="13.5" Margin="0,2,0,0"/>
                 </StackPanel>
                 <Border x:Name="HeroPill" HorizontalAlignment="Right" VerticalAlignment="Top" CornerRadius="12" Padding="12,5" Background="#33000000">
                   <TextBlock x:Name="HeroPillText" Text="Setup needed" Foreground="White" FontWeight="SemiBold" FontSize="12"/>
@@ -104,11 +104,11 @@
               <StackPanel>
                 <TextBlock Style="{StaticResource CardTitle}" Text="In game" Margin="0,0,0,8"/>
                 <Grid>
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="70"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="110"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                   <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
                   <TextBlock x:Name="KeyMenuText" Text="F6" FontWeight="Bold" Foreground="{StaticResource Gold}" Margin="0,3"/>
                   <TextBlock Grid.Column="1" Style="{StaticResource Sub}" Text="opens the mod menu" Margin="0,3"/>
-                  <TextBlock Grid.Row="1" Text="F9" FontWeight="Bold" Foreground="{StaticResource Gold}" Margin="0,3"/>
+                  <TextBlock x:Name="KeyStudioText" Grid.Row="1" Text="F9" FontWeight="Bold" Foreground="{StaticResource Gold}" Margin="0,3"/>
                   <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource Sub}" Text="Outfit Studio: walk up to an NPC, arrows pick an outfit, Enter saves it" Margin="0,3"/>
                   <TextBlock Grid.Row="2" Text="Replay" FontWeight="Bold" Foreground="{StaticResource Gold}" Margin="0,3"/>
                   <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource Sub}" Text="menu → Missions → Mission Replay (your save isn't touched)" Margin="0,3"/>
@@ -144,21 +144,27 @@
             <Border Style="{StaticResource CardBox}">
               <StackPanel>
                 <TextBlock Style="{StaticResource CardTitle}" Text="Menu" Margin="0,0,0,6"/>
-                <TextBlock Text="Menu key" Margin="0,4,0,6"/>
-                <WrapPanel x:Name="SetKey">
-                  <RadioButton Style="{StaticResource Seg}" GroupName="key" Content="F6" Click="Setting_Changed" Margin="0,0,6,6"/>
-                  <RadioButton Style="{StaticResource Seg}" GroupName="key" Content="F4" Click="Setting_Changed" Margin="0,0,6,6"/>
-                  <RadioButton Style="{StaticResource Seg}" GroupName="key" Content="F7" Click="Setting_Changed" Margin="0,0,6,6"/>
-                  <RadioButton Style="{StaticResource Seg}" GroupName="key" Content="F8" Click="Setting_Changed" Margin="0,0,6,6"/>
-                  <RadioButton Style="{StaticResource Seg}" GroupName="key" Content="F9" Click="Setting_Changed" Margin="0,0,6,6"/>
-                  <RadioButton Style="{StaticResource Seg}" GroupName="key" Content="F10" Click="Setting_Changed" Margin="0,0,6,6"/>
-                  <RadioButton Style="{StaticResource Seg}" GroupName="key" Content="F11" Click="Setting_Changed" Margin="0,0,6,6"/>
-                </WrapPanel>
-                <TextBlock Text="Menu side" Margin="0,8,0,6"/>
+                <TextBlock Text="Menu side" Margin="0,4,0,6"/>
                 <WrapPanel x:Name="SetSide">
                   <RadioButton Style="{StaticResource Seg}" GroupName="side" Content="Left" Click="Setting_Changed"/>
                   <RadioButton Style="{StaticResource Seg}" GroupName="side" Content="Right" Click="Setting_Changed"/>
                 </WrapPanel>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource CardBox}">
+              <StackPanel>
+                <TextBlock Style="{StaticResource CardTitle}" Text="Keybinds"/>
+                <TextBlock Style="{StaticResource Sub}" Margin="0,3,0,10" Text="Click a key, then press any key or mouse button. Esc cancels, Backspace puts the default back."/>
+                <ItemsControl x:Name="KeyList">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <DockPanel Margin="0,4">
+                        <Button DockPanel.Dock="Right" MinWidth="130" Margin="0" Content="{Binding Shown}" Tag="{Binding}" Click="Bind_Click"/>
+                        <TextBlock Text="{Binding Label}" VerticalAlignment="Center"/>
+                      </DockPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
               </StackPanel>
             </Border>
             <Border Style="{StaticResource CardBox}">

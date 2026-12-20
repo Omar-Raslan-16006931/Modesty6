@@ -172,7 +172,7 @@ void studioOpen() {
 void studioClose() { g_studio = false; g_stPed = Entity{}; }
 // Keys while the studio is open (the menu is closed). True when the key was used.
 bool studioKey(int k) {
-    if (k == VK_F9) { if (g_studio) studioClose(); else studioOpen(); return true; }
+    if (k == customVk("studio", VK_F9)) { if (g_studio) studioClose(); else studioOpen(); return true; }
     if (!g_studio) return false;
     switch (k) {
     case VK_LEFT: case VK_NUMPAD4: --g_stLook; studioApply(); return true;
@@ -232,7 +232,7 @@ void drawStudio() {
     row(g_stStatus, col::mint);
     row("Left/Right look   Up/Down borrow from another NPC", col::muted);
     row("Enter SAVE for this model   Delete remove   Tab next NPC", col::muted);
-    row("F9 or Backspace close", col::muted);
+    row("Studio key or Backspace close", col::muted);
 }
 
 // ---- the engine: every NPC nearby whose model has an outfit gets it ----

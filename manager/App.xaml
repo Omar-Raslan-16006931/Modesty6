@@ -3,27 +3,27 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <Application.Resources>
     <!-- Vice City sunset palette -->
-    <SolidColorBrush x:Key="Bg" Color="#0F0B17"/>
-    <SolidColorBrush x:Key="Side" Color="#150F21"/>
-    <SolidColorBrush x:Key="Card" Color="#1B1429"/>
-    <SolidColorBrush x:Key="CardHi" Color="#241A36"/>
-    <SolidColorBrush x:Key="Line" Color="#2E2342"/>
-    <SolidColorBrush x:Key="Text" Color="#F3EEF9"/>
-    <SolidColorBrush x:Key="Dim" Color="#A79CBB"/>
-    <SolidColorBrush x:Key="Accent" Color="#FF7A3C"/>
-    <SolidColorBrush x:Key="Gold" Color="#FFC94A"/>
-    <SolidColorBrush x:Key="Good" Color="#3CE0A0"/>
-    <SolidColorBrush x:Key="Bad" Color="#FF5A5A"/>
+    <SolidColorBrush x:Key="Bg" Color="#0C0A12"/>
+    <SolidColorBrush x:Key="Side" Color="#13101C"/>
+    <SolidColorBrush x:Key="Card" Color="#1D1929"/>
+    <SolidColorBrush x:Key="CardHi" Color="#2C2641"/>
+    <SolidColorBrush x:Key="Line" Color="#3A3350"/>
+    <SolidColorBrush x:Key="Text" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Dim" Color="#C9C1DB"/>
+    <SolidColorBrush x:Key="Accent" Color="#FF6B3D"/>
+    <SolidColorBrush x:Key="Gold" Color="#FFD15C"/>
+    <SolidColorBrush x:Key="Good" Color="#34D399"/>
+    <SolidColorBrush x:Key="Bad" Color="#F87171"/>
     <LinearGradientBrush x:Key="Sunset" StartPoint="0,0" EndPoint="1,0">
-      <GradientStop Color="#FFB23C" Offset="0"/>
-      <GradientStop Color="#E8364F" Offset="0.5"/>
-      <GradientStop Color="#2A1458" Offset="1"/>
+      <GradientStop Color="#F2552C" Offset="0"/>
+      <GradientStop Color="#D81B60" Offset="0.55"/>
+      <GradientStop Color="#7B1FA2" Offset="1"/>
     </LinearGradientBrush>
 
     <Style TargetType="TextBlock">
       <Setter Property="Foreground" Value="{StaticResource Text}"/>
       <Setter Property="FontFamily" Value="Segoe UI"/>
-      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontSize" Value="13.5"/>
     </Style>
     <Style x:Key="H1" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
       <Setter Property="FontSize" Value="22"/>
@@ -47,7 +47,7 @@
       <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Style.Triggers>
-        <Trigger Property="IsMouseOver" Value="True"><Setter Property="BorderBrush" Value="#4A3566"/></Trigger>
+        <Trigger Property="IsMouseOver" Value="True"><Setter Property="BorderBrush" Value="#5A4A80"/></Trigger>
       </Style.Triggers>
     </Style>
 
@@ -134,9 +134,9 @@
               </Grid>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#1E1630"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#241E33"/></Trigger>
               <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="b" Property="Background" Value="#251A3A"/>
+                <Setter TargetName="b" Property="Background" Value="#2E2745"/>
                 <Setter TargetName="bar" Property="Visibility" Value="Visible"/>
                 <Setter Property="Foreground" Value="{StaticResource Text}"/>
               </Trigger>
@@ -160,7 +160,7 @@
               <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
               <ContentPresenter VerticalAlignment="Center" Margin="0,0,12,0"/>
               <Grid Grid.Column="1" Width="44" Height="24">
-                <Border x:Name="off" CornerRadius="12" Background="#2E2342"/>
+                <Border x:Name="off" CornerRadius="12" Background="#463E60"/>
                 <Border x:Name="on" CornerRadius="12" Background="{StaticResource Sunset}" Opacity="0"/>
                 <Border x:Name="knob" Width="18" Height="18" CornerRadius="9" Background="White" HorizontalAlignment="Left" Margin="3,0">
                   <Border.RenderTransform><TranslateTransform x:Name="kx" X="0"/></Border.RenderTransform>
@@ -203,11 +203,11 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="RadioButton">
-            <Border x:Name="b" CornerRadius="7" Padding="14,6" Background="#241A36" BorderBrush="{StaticResource Line}" BorderThickness="1">
+            <Border x:Name="b" CornerRadius="7" Padding="14,6" Background="#2C2641" BorderBrush="{StaticResource Line}" BorderThickness="1">
               <ContentPresenter HorizontalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#2E2245"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#3A3355"/></Trigger>
               <Trigger Property="IsChecked" Value="True">
                 <Setter TargetName="b" Property="Background" Value="{StaticResource Sunset}"/>
                 <Setter TargetName="b" Property="BorderThickness" Value="0"/>
@@ -229,11 +229,11 @@
       <Setter Property="Foreground" Value="{StaticResource Text}"/>
       <Setter Property="Padding" Value="4,6"/>
       <Style.Triggers>
-        <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#332450"/></Trigger>
+        <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#3A3058"/></Trigger>
       </Style.Triggers>
     </Style>
     <Style TargetType="GridViewColumnHeader">
-      <Setter Property="Background" Value="#211830"/>
+      <Setter Property="Background" Value="#241E33"/>
       <Setter Property="Foreground" Value="{StaticResource Dim}"/>
       <Setter Property="Padding" Value="8,6"/>
       <Setter Property="HorizontalContentAlignment" Value="Left"/>

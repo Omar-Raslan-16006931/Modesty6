@@ -28,7 +28,7 @@
 #include "storylist.h"
 
 #ifndef M6_VERSION
-#define M6_VERSION "6.5.0"
+#define M6_VERSION "6.6.0"
 #endif
 
 namespace m6 {
@@ -194,9 +194,11 @@ const int kOpenKeyVk[] = {VK_F6, VK_F4, VK_F7, VK_F8, VK_F9, VK_F10, VK_F11};
 
 bool g_powerKeyWas[256];
 bool g_powerKeysOk = false;
-bool powerKeyPressed(int idx) {
-    const int vk = kKeyVk[std::max(0, std::min(int(kKeyNames.size()) - 1, idx))];
-    if (vk <= 0) return false;
+int customVk(const char* key, int fallback);  // "<key>.vk" in Modesty6.ini (any key, set in the Manager) wins
+bool powerKeyPressed(int idx, const char* key = nullptr) {
+    const int def = kKeyVk[std::max(0, std::min(int(kKeyNames.size()) - 1, idx))];
+    const int vk = key ? customVk(key, def) : def;
+    if (vk <= 0 || vk >= 256) return false;
     const bool d = g_powerKeysOk && ((GetAsyncKeyState(vk) & 0x8000) != 0 || keyDown(vk));
     const bool was = g_powerKeyWas[vk];
     g_powerKeyWas[vk] = d;
@@ -246,6 +248,14 @@ void iniSave() {
     g_iniDirty = false;
 }
 void iniSet(const std::string& k, const std::string& v) { g_ini[k] = v; g_iniDirty = true; g_iniSaveAt = g_now + 1.0; }
+int customVk(const char* key, int fallback) {
+    auto it = g_ini.find(std::string(key) + ".vk");
+    if (it == g_ini.end()) return fallback;
+    const int v = atoi(it->second.c_str());
+    return v > 0 && v < 256 ? v : fallback;
+}
+// A key picked in the in-game menu replaces a custom one from the Manager.
+void dropCustom(const char* key) { if (g_ini.erase(std::string(key) + ".vk")) { g_iniDirty = true; g_iniSaveAt = g_now + 1.0; } }
 
 // =====================================================================================================================
 // Menu engine
@@ -1217,7 +1227,7 @@ void buildMenu() {
     link(powers, "Body & Time", "Iron body and bullet time.", body);
 
     toggle(fly, "Superman Flight", "Press the Flight Key to take off and land. W/S forward/back where you look, A/D sideways, Space up, Ctrl down, Shift 3x speed. Pad: left stick, A up, B down, RB fast.", &s_flight, [] { if (!s_flight) stopFlying(); }, "powers.flight");
-    list(fly, "Flight Key", "The key that takes off and lands.", &k_fly, kKeyNames, nullptr, "keys.fly");
+    list(fly, "Flight Key", "The key that takes off and lands.", &k_fly, kKeyNames, [] { dropCustom("keys.fly"); }, "keys.fly");
     real(fly, "Flight Speed", "Normal flying speed (Shift: 3x).", &s_flySpeed, 5.f, 80.f, 5.f, "%.0f m/s", nullptr, "powers.flyspeed");
     action(fly, "Take Off / Land Now", "Same as the Flight Key.", [] { if (!s_flight) { s_flight = true; iniSet("powers.flight", "1"); } g_flying ? stopFlying() : startFlying(); });
 
@@ -1229,9 +1239,9 @@ void buildMenu() {
     toggle(fight, "Super Strength", "Your punches throw people and cars down the street.", &s_strength, nullptr, "powers.strength");
     real(fight, "Power Strength", "How hard every combat power throws.", &s_power, 10.f, 150.f, 5.f, "%.0f", nullptr, "powers.power");
     header(fight, "Keys");
-    list(fight, "Force Push Key", "Throws everything in front of you (30 m).", &k_push, kKeyNames, nullptr, "keys.push");
-    list(fight, "Shockwave Key", "Throws everything around you (15 m).", &k_wave, kKeyNames, nullptr, "keys.wave");
-    list(fight, "Lightning Key", "Lightning strikes 25 m in front of you.", &k_bolt, kKeyNames, nullptr, "keys.bolt");
+    list(fight, "Force Push Key", "Throws everything in front of you (30 m).", &k_push, kKeyNames, [] { dropCustom("keys.push"); }, "keys.push");
+    list(fight, "Shockwave Key", "Throws everything around you (15 m).", &k_wave, kKeyNames, [] { dropCustom("keys.wave"); }, "keys.wave");
+    list(fight, "Lightning Key", "Lightning strikes 25 m in front of you.", &k_bolt, kKeyNames, [] { dropCustom("keys.bolt"); }, "keys.bolt");
     toggle(fight, "Shockwave Boom", "The shockwave also makes a blast (well under you).", &s_boom, nullptr, "powers.boom");
     header(fight, "Use Now");
     action(fight, "Force Push", "Throw everything in front of you.", forcePush);
@@ -1239,7 +1249,7 @@ void buildMenu() {
     action(fight, "Lightning Strike", "Call lightning 25 m ahead.", lightning);
 
     toggle(body, "Iron Body", "Bullets, falls and explosions do nothing, and you never fall over.", &s_iron, nullptr, "powers.iron");
-    list(body, "Bullet Time Key", "Slows the whole world down (press again for normal).", &k_time, kKeyNames, nullptr, "keys.time");
+    list(body, "Bullet Time Key", "Slows the whole world down (press again for normal).", &k_time, kKeyNames, [] { dropCustom("keys.time"); }, "keys.time");
     real(body, "Bullet Time Speed", "How fast the world runs in bullet time.", &s_slowmoSpeed, 0.1f, 0.8f, 0.05f, "x%.2f", [] { if (g_slowmo) applyTimeScale(); }, "powers.slowmo");
     action(body, "Bullet Time On / Off", "Same as the key.", [] { setSlowmo(!g_slowmo); });
 
@@ -1253,7 +1263,7 @@ void buildMenu() {
     toggle(vehicles, "Indestructible", "Your vehicle can't be damaged.", &s_vehGod, nullptr, "veh.god");
     toggle(vehicles, "Auto Repair", "Fixes your vehicle all the time.", &s_autoFix, nullptr, "veh.autofix");
     header(vehicles, "Nitro");
-    list(vehicles, "Nitro Key", "Press it while driving for a burst of speed.", &k_boost, kKeyNames, nullptr, "keys.boost");
+    list(vehicles, "Nitro Key", "Press it while driving for a burst of speed.", &k_boost, kKeyNames, [] { dropCustom("keys.boost"); }, "keys.boost");
     real(vehicles, "Nitro Power", "How big the burst is.", &s_boostSpeed, 10.f, 150.f, 10.f, "%.0f", nullptr, "veh.boost");
     {
         std::map<std::string, int> cats;
@@ -1323,7 +1333,7 @@ void buildMenu() {
     list(world, "Game Speed", "Slows the whole game down.", &s_gameSpeed, kGameSpeedNames, applyTimeScale);
 
     // Settings
-    list(settings, "Open Key", "The key that opens and closes Modesty 6 (pad: RB + d-pad right).", &s_openKey, kOpenKeyNames, nullptr, "menu.key");
+    list(settings, "Open Key", "The key that opens and closes Modesty 6 (pad: RB + d-pad right).", &s_openKey, kOpenKeyNames, [] { dropCustom("menu"); }, "menu.key");
     list(settings, "Menu Position", "Left or right side of the screen.", &g_side, {"Left", "Right"}, nullptr, "menu.side");
     {
         static int sizeIdx = 1;
@@ -1346,7 +1356,7 @@ void handleMenuInput() {
     EnterCriticalSection(&g_keyLock);
     keys.swap(g_keyQueue);
     LeaveCriticalSection(&g_keyLock);
-    const int openVk = kOpenKeyVk[std::max(0, std::min(int(kOpenKeyNames.size()) - 1, s_openKey))];
+    const int openVk = customVk("menu", kOpenKeyVk[std::max(0, std::min(int(kOpenKeyNames.size()) - 1, s_openKey))]);
     for (int k : keys) {
         if (k == openVk) {
             if (g_open) g_open = false;
@@ -1419,7 +1429,7 @@ void scriptMain() {
     buildMenu();
     game::check();
     if (game::state < 0) notify("Modesty: " + game::why);
-    notify("Modesty 6 ready - press " + kOpenKeyNames[std::max(0, std::min(int(kOpenKeyNames.size()) - 1, s_openKey))]);
+    notify(g_ini.count("menu.vk") ? std::string("Modesty 6 ready - press your menu key") : "Modesty 6 ready - press " + kOpenKeyNames[std::max(0, std::min(int(kOpenKeyNames.size()) - 1, s_openKey))]);
     double last = now();
     while (true) {
         const double t = now();
@@ -1434,12 +1444,12 @@ void scriptMain() {
 
         const Ped p = me();
         if (p.valid() && ENTITY::DOES_ENTITY_EXIST(p)) {
-            if (powerKeyPressed(k_fly) && s_flight) { if (g_flying) stopFlying(); else startFlying(); }
-            if (powerKeyPressed(k_push)) forcePush();
-            if (powerKeyPressed(k_wave)) shockwave();
-            if (powerKeyPressed(k_bolt)) lightning();
-            if (powerKeyPressed(k_time)) setSlowmo(!g_slowmo);
-            if (powerKeyPressed(k_boost) && inVehicle(p)) boostVehicle();
+            if (powerKeyPressed(k_fly, "keys.fly") && s_flight) { if (g_flying) stopFlying(); else startFlying(); }
+            if (powerKeyPressed(k_push, "keys.push")) forcePush();
+            if (powerKeyPressed(k_wave, "keys.wave")) shockwave();
+            if (powerKeyPressed(k_bolt, "keys.bolt")) lightning();
+            if (powerKeyPressed(k_time, "keys.time")) setSlowmo(!g_slowmo);
+            if (powerKeyPressed(k_boost, "keys.boost") && inVehicle(p)) boostVehicle();
             tickFlight(p, dt);
             tickSpeed(p, dt);
             tickJump(p);

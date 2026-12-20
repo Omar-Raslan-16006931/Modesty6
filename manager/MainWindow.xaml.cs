@@ -10,6 +10,7 @@ using Modesty6Manager.Core;
 namespace Modesty6Manager;
 
 public record OutfitRow(string Key, string Npc, string Detail);
+public record KeyBind(string Ini, string Label, string Shown);
 
 public partial class MainWindow : Window
 {
@@ -162,7 +163,7 @@ public partial class MainWindow : Window
         var ready = installed != null && hook != null;
         HeroPillText.Text = ready ? (installed == bundled ? "Ready to play" : "Update ready") : "Setup needed";
         HeroText.Text = ready ? "Everything's set. Hit Play." : "Install both below, then press Play.";
-        try { KeyMenuText.Text = new[] { "F6", "F4", "F7", "F8", "F9", "F10", "F11" }[Math.Clamp(new Ini(IniPath).GetInt("menu.key", 0), 0, 6)]; } catch { }
+        try { var ki = new Ini(IniPath); KeyMenuText.Text = VkName(CurrentVk(ki, "menu")); KeyStudioText.Text = VkName(CurrentVk(ki, "studio")); } catch { }
     }
 
     // ---------------------------------------------------------------- Modesty 6
@@ -239,12 +240,12 @@ public partial class MainWindow : Window
         SetAuto.IsChecked = i.GetBool("modesty.auto", true);
         SetPlayer.IsChecked = i.GetBool("modesty.player", true);
         SetSeg(SetRange, i.GetInt("modesty.range", 1));
-        SetSeg(SetKey, i.GetInt("menu.key", 0));
         SetSeg(SetSide, i.GetInt("menu.side", 0));
         SetAutoTp.IsChecked = i.GetBool("tp.auto", false);
         SetGod.IsChecked = i.GetBool("player.god", false);
         SetWanted.IsChecked = i.GetBool("player.neverwanted", false);
         SetHud.IsChecked = i.GetBool("menu.hud", true);
+        LoadKeys(i);
         _loading = false;
     }
     void Setting_Changed(object sender, RoutedEventArgs e)
@@ -255,7 +256,6 @@ public partial class MainWindow : Window
         i.Set("modesty.auto", SetAuto.IsChecked == true);
         i.Set("modesty.player", SetPlayer.IsChecked == true);
         i.Set("modesty.range", GetSeg(SetRange));
-        i.Set("menu.key", GetSeg(SetKey));
         i.Set("menu.side", GetSeg(SetSide));
         i.Set("tp.auto", SetAutoTp.IsChecked == true);
         i.Set("player.god", SetGod.IsChecked == true);
@@ -264,11 +264,92 @@ public partial class MainWindow : Window
         i.Save();
         Status(Installer.GameRunning() ? "Saved (restart the game to be sure it uses them)" : "Saved");
     }
+    // ---------------------------------------------------------------- keybinds (any key: written as "<name>.vk")
+    static readonly string[] OpenNames = { "F6", "F4", "F7", "F8", "F9", "F10", "F11" };
+    static readonly int[] OpenVk = { 0x75, 0x73, 0x76, 0x77, 0x78, 0x79, 0x7A };
+    static readonly int[] PowerVk = { 'X', 'Z', 'G', 'B', 0x14, 'J', 'K', 'L', 'N', 0x05, 0x06, 0 };
+    static readonly (string ini, string label)[] Binds =
+    {
+        ("menu", "Open the mod menu"), ("studio", "Outfit Studio"), ("keys.fly", "Fly"), ("keys.push", "Force push"),
+        ("keys.wave", "Shockwave"), ("keys.bolt", "Lightning"), ("keys.time", "Bullet time"), ("keys.boost", "Car nitro"),
+    };
+    KeyBind _binding;
+
+    static string VkName(int vk)
+    {
+        switch (vk)
+        {
+            case 0: return "Off";
+            case 1: return "Left click"; case 2: return "Right click"; case 4: return "Middle click";
+            case 5: return "Mouse 4"; case 6: return "Mouse 5";
+            case 0x14: return "Caps Lock"; case 0x20: return "Space"; case 0x0D: return "Enter"; case 0x09: return "Tab";
+        }
+        var k = System.Windows.Input.KeyInterop.KeyFromVirtualKey(vk);
+        var n = k.ToString();
+        if (n.Length == 2 && n[0] == 'D' && char.IsDigit(n[1])) return n[1..];
+        return n.Replace("NumPad", "Num ").Replace("Oem", "");
+    }
+    int CurrentVk(Ini i, string ini)
+    {
+        if (int.TryParse(i.Get(ini + ".vk"), out var v) && v > 0) return v;
+        if (ini == "menu") return OpenVk[Math.Clamp(i.GetInt("menu.key", 0), 0, 6)];
+        if (ini == "studio") return 0x78;
+        return PowerVk[Math.Clamp(i.GetInt(ini, 11), 0, PowerVk.Length - 1)];
+    }
+    void LoadKeys(Ini i) =>
+        KeyList.ItemsSource = Binds.Select(b => new KeyBind(b.ini, b.label, VkName(CurrentVk(i, b.ini)))).ToList();
+
+    void Bind_Click(object sender, RoutedEventArgs e)
+    {
+        if (!NeedFolder() || ((FrameworkElement)sender).Tag is not KeyBind b) return;
+        _binding = b;
+        ((Button)sender).Content = "Press a key…";
+        Status("Press any key or mouse button for " + b.Label + " (Esc cancels, Backspace = default)");
+        PreviewKeyDown -= OnBindKey; PreviewMouseDown -= OnBindMouse;
+        PreviewKeyDown += OnBindKey;
+        Dispatcher.BeginInvoke(() => PreviewMouseDown += OnBindMouse, System.Windows.Threading.DispatcherPriority.Background);
+    }
+    void FinishBind(int vk, bool clear)
+    {
+        PreviewKeyDown -= OnBindKey; PreviewMouseDown -= OnBindMouse;
+        var b = _binding; _binding = null;
+        if (b == null) return;
+        var i = new Ini(IniPath);
+        if (clear) i.Remove(b.Ini + ".vk");
+        else if (vk > 0) i.Set(b.Ini + ".vk", vk);
+        i.Save();
+        LoadKeys(i);
+        RefreshHome();
+        Status(clear ? $"{b.Label}: default key" : vk > 0 ? $"{b.Label}: {VkName(vk)}" : "Cancelled");
+    }
+    void OnBindKey(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        e.Handled = true;
+        var key = e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key;
+        if (key == System.Windows.Input.Key.Escape) { FinishBind(0, false); return; }
+        if (key == System.Windows.Input.Key.Back) { FinishBind(0, true); return; }
+        FinishBind(System.Windows.Input.KeyInterop.VirtualKeyFromKey(key), false);
+    }
+    void OnBindMouse(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        int vk = e.ChangedButton switch
+        {
+            System.Windows.Input.MouseButton.Middle => 4,
+            System.Windows.Input.MouseButton.XButton1 => 5,
+            System.Windows.Input.MouseButton.XButton2 => 6,
+            _ => -1,
+        };
+        if (vk < 0) return;  // left / right clicks are for the app
+        e.Handled = true;
+        FinishBind(vk, false);
+    }
+
     void ResetSettings_Click(object sender, RoutedEventArgs e)
     {
         if (!NeedFolder() || !Ask("Reset every setting to its default? Saved outfits stay.")) return;
         var i = new Ini(IniPath);
-        foreach (var k in new[] { "modesty.on", "modesty.auto", "modesty.player", "modesty.range", "menu.key", "menu.side", "tp.auto", "player.god", "player.neverwanted", "menu.hud" })
+        foreach (var k in new[] { "modesty.on", "modesty.auto", "modesty.player", "modesty.range", "menu.key", "menu.side", "tp.auto", "player.god", "player.neverwanted", "menu.hud",
+                                  "menu.vk", "studio.vk", "keys.fly.vk", "keys.push.vk", "keys.wave.vk", "keys.bolt.vk", "keys.time.vk", "keys.boost.vk" })
             i.Remove(k);
         i.Save();
         LoadSettings();
