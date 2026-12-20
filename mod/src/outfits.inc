@@ -1,0 +1,334 @@
+// Modesty 6 v6 — outfits the way the GTA V ModestyMod does it (looks-only mode + Outfit Studio).
+// Included by modesty6_menu.cpp inside namespace m6, after modesty_core.inc.
+//
+//   * Every NPC MODEL has looks (whole outfits) the game made for it. A look is put on whole with the game's own
+//     routine (game::dressLook, mode 2), so the body and the clothes come as one set and fit.
+//   * Outfit Studio (F9): walk up to an NPC, pick a covered look, Enter saves it for that model. Every NPC of that
+//     model wears it from then on, cutscenes too. Up/Down also lets you take a look from another, dressed NPC type
+//     (the "forced clothes" idea), for models that only have swimwear or nothing.
+//   * Revealing models with nothing saved get a dressed NPC's look automatically (same gender and body type).
+//   * Nobody is hidden, deleted or swapped: the same NPC keeps its AI, spot, animations and dialogue.
+
+namespace game {
+// The model's number in the game's model table (needed for its looks). Streams the model's kit when asked.
+bool numberOf(uint64_t modelKey, uint32_t* out) {
+    if (!canLooks || !modelKey) return false;
+    uint32_t n = kNoModel;
+    uint64_t rec = 0;
+    if (!guarded([&] { rec = reinterpret_cast<ModelFn>(base + kModelRva)(modelKey, &n, 1); }) || !rec) return false;
+    n &= kNoModel;
+    if (n == kNoModel) return false;
+    *out = n;
+    return true;
+}
+}  // namespace game
+
+struct OutfitRule { uint64_t src = 0; int look = 0; };
+bool parseRule(const std::string& v, OutfitRule* r) {
+    const size_t c = v.find(':');
+    if (c == std::string::npos) return false;
+    r->src = strtoull(v.substr(0, c).c_str(), nullptr, 16);
+    r->look = atoi(v.c_str() + c + 1);
+    return r->src != 0 && r->look >= 0;
+}
+bool savedRule(uint64_t model, OutfitRule* r) {
+    auto it = g_ini.find("outfit." + modelHex(model));
+    return it != g_ini.end() && parseRule(it->second, r);
+}
+
+bool s_autoForced = true;  // revealing models with no saved outfit get a dressed NPC's look
+std::set<uint64_t> g_autoFailed;  // donor models whose looks wouldn't go on another model
+
+// A dressed street model of the same gender and body type, picked the same way every time.
+uint64_t forcedSource(uint64_t model, int skip = 0) {
+    const std::string name = nameOf(model);
+    std::vector<uint64_t>& pool = femaleName(name) ? g_clothedF : g_clothedM;
+    if (pool.empty()) return 0;
+    const std::string type = bodyType(name);
+    std::vector<uint64_t> same;
+    for (uint64_t k : pool) if (bodyType(nameOf(k)) == type && !g_autoFailed.count(k)) same.push_back(k);
+    if (same.empty()) for (uint64_t k : pool) if (!g_autoFailed.count(k)) same.push_back(k);
+    if (same.empty()) return 0;
+    return same[size_t((model / 7 + uint64_t(skip)) % same.size())];
+}
+
+// ---- putting a look on a ped (non-blocking: asked for, then tried each tick until the game has it) ----
+struct Dressing {
+    Entity e;
+    uint64_t model = 0, src = 0;
+    int look = 0;
+    alignas(16) uint8_t key[16] = {};
+    int state = 0;        // 0 start, 1 waiting for the look's files, 2 on, -1 failed
+    double until = 0, recheck = 0, seen = 0;
+    uint32_t sig = 0;     // what the ped wore right after: if it changes (a cutscene, a script), the look goes on again
+    bool auto_ = false;
+};
+std::vector<Dressing> g_dressing;
+std::set<uint64_t> g_seenModels;
+int g_outfitsOn = 0;
+
+uint32_t clothesSig(const Entity& e) {
+    const uint64_t ped = game::resolve(e);
+    const uint64_t meta = ped ? game::metaOf(ped) : 0;
+    uint32_t cats[200];
+    const int n = meta ? game::categories(meta, cats, 200) : -1;
+    if (n < 0) return 0;
+    uint32_t s = 2166136261u;
+    for (int i = 0; i < n; ++i) s = (s ^ cats[i]) * 16777619u;
+    return s ^ uint32_t(n);
+}
+
+bool startDress(Dressing& d) {
+    uint32_t number = 0;
+    if (!game::numberOf(d.src, &number) || !game::lookKey(number, d.look, d.key)) return false;
+    game::request(d.key);
+    d.state = 1;
+    d.until = g_now + 6.0;
+    return true;
+}
+// 1 on, 0 still going, -1 failed.
+int stepDress(Dressing& d) {
+    if (!ENTITY::DOES_ENTITY_EXIST(d.e)) return -1;
+    if (d.state == 0 && !startDress(d)) return -1;
+    if (d.state != 1) return d.state == 2 ? 1 : -1;
+    const uint64_t ped = game::resolve(d.e);
+    if (!ped) return -1;
+    const int r = game::dressLook(ped, d.key);
+    if (r > 0) { d.state = 2; d.sig = 0; d.recheck = g_now + 0.8; return 1; }
+    if (r < 0 || g_now > d.until) return -1;
+    game::request(d.key);
+    return 0;
+}
+
+// ---- Outfit Studio (F9) ----
+bool g_studio = false;
+Entity g_stPed;
+uint64_t g_stModel = 0;
+std::vector<uint64_t> g_stSources;  // [0] the NPC's own model, then dressed models to borrow from
+int g_stSrc = 0, g_stLook = 0, g_stLooks = 0;
+Dressing g_stDress;
+std::string g_stStatus;
+
+int countLooks(uint64_t model) {
+    uint32_t number = 0;
+    if (!game::numberOf(model, &number)) return 0;
+    alignas(16) uint8_t k[16];
+    int n = 0;
+    while (n < 64 && game::lookKey(number, n, k)) ++n;
+    return n;
+}
+void studioApply() {
+    if (!g_stPed.valid() || g_stSources.empty()) return;
+    const uint64_t src = g_stSources[size_t(g_stSrc)];
+    g_stLooks = countLooks(src);
+    if (g_stLooks <= 0) { g_stStatus = "this NPC type has no looks to pick"; return; }
+    g_stLook = ((g_stLook % g_stLooks) + g_stLooks) % g_stLooks;
+    g_stDress = Dressing{};
+    g_stDress.e = g_stPed;
+    g_stDress.model = g_stModel;
+    g_stDress.src = src;
+    g_stDress.look = g_stLook;
+    g_stStatus = "putting it on...";
+}
+bool studioPick(int skip) {
+    const Ped self = me();
+    const Vector3 c = pos(self);
+    std::vector<std::pair<float, Entity>> peds;
+    for (const Near& n : around(c, 15.f))
+        if (ENTITY::IS_ENTITY_A_PED(n.e) && !PED::IS_PED_A_PLAYER(n.e)) peds.push_back({n.d, n.e});
+    if (peds.empty()) return false;
+    std::sort(peds.begin(), peds.end(), [](const std::pair<float, Entity>& a, const std::pair<float, Entity>& b) { return a.first < b.first; });
+    size_t i = 0;
+    if (skip) { for (size_t k = 0; k < peds.size(); ++k) if (peds[k].second == g_stPed) { i = (k + 1) % peds.size(); break; } }
+    g_stPed = peds[i].second;
+    g_stModel = vh::invoke<uint64_t>(game::kGetEntityModel, g_stPed);
+    g_stSources.clear();
+    g_stSources.push_back(g_stModel);
+    const std::string name = nameOf(g_stModel);
+    std::vector<uint64_t>& pool = femaleName(name) ? g_clothedF : g_clothedM;
+    const std::string type = bodyType(name);
+    for (uint64_t k : pool) if (bodyType(nameOf(k)) == type) g_stSources.push_back(k);
+    for (uint64_t k : pool) if (bodyType(nameOf(k)) != type) g_stSources.push_back(k);
+    g_stSrc = 0;
+    g_stLook = 0;
+    OutfitRule r;
+    if (savedRule(g_stModel, &r)) {
+        for (size_t k = 0; k < g_stSources.size(); ++k) if (g_stSources[k] == r.src) { g_stSrc = int(k); break; }
+        g_stLook = r.look;
+    }
+    g_stLooks = countLooks(g_stSources[size_t(g_stSrc)]);
+    g_stDress = Dressing{};
+    g_stDress.state = 2;  // nothing to do until a key is pressed
+    g_stStatus = savedRule(g_stModel, &r) ? "saved outfit shown" : "pick a covered look";
+    if (savedRule(g_stModel, &r)) studioApply();
+    return true;
+}
+void studioOpen() {
+    if (!game::check() || !game::canLooks) { notify("Outfit Studio: " + (game::why.empty() ? std::string("looks unavailable") : game::why)); return; }
+    if (g_modelName.empty()) loadModels();
+    if (!studioPick(0)) { notify("Outfit Studio: walk up to an NPC first"); return; }
+    g_studio = true;
+}
+void studioClose() { g_studio = false; g_stPed = Entity{}; }
+// Keys while the studio is open (the menu is closed). True when the key was used.
+bool studioKey(int k) {
+    if (k == VK_F9) { if (g_studio) studioClose(); else studioOpen(); return true; }
+    if (!g_studio) return false;
+    switch (k) {
+    case VK_LEFT: case VK_NUMPAD4: --g_stLook; studioApply(); return true;
+    case VK_RIGHT: case VK_NUMPAD6: ++g_stLook; studioApply(); return true;
+    case VK_UP: case VK_NUMPAD8:
+        g_stSrc = (g_stSrc + int(g_stSources.size()) - 1) % std::max(1, int(g_stSources.size())); g_stLook = 0; studioApply(); return true;
+    case VK_DOWN: case VK_NUMPAD2:
+        g_stSrc = (g_stSrc + 1) % std::max(1, int(g_stSources.size())); g_stLook = 0; studioApply(); return true;
+    case VK_RETURN: case VK_NUMPAD5:
+        if (g_stSources.empty()) return true;
+        iniSet("outfit." + modelHex(g_stModel), modelHex(g_stSources[size_t(g_stSrc)]) + ":" + std::to_string(g_stLook));
+        for (Dressing& d : g_dressing) if (d.model == g_stModel) d.state = -2;  // every NPC of this model gets it again
+        g_stStatus = "SAVED for every " + nameOf(g_stModel);
+        notify("Outfit saved");
+        logLine("outfits: saved %s -> %s look %d", nameOf(g_stModel).c_str(), nameOf(g_stSources[size_t(g_stSrc)]).c_str(), g_stLook);
+        return true;
+    case VK_DELETE: case VK_NUMPAD3:
+        g_ini.erase("outfit." + modelHex(g_stModel));
+        g_iniDirty = true; g_iniSaveAt = g_now + 1.0;
+        g_stStatus = "saved outfit removed";
+        return true;
+    case VK_TAB: studioPick(1); return true;
+    case VK_BACK: case VK_ESCAPE: studioClose(); return true;
+    default: return false;
+    }
+}
+void tickStudio() {
+    if (!g_studio) return;
+    if (!g_stPed.valid() || !ENTITY::DOES_ENTITY_EXIST(g_stPed) || len(sub(pos(g_stPed), pos(me()))) > 40.f) {
+        studioClose(); notify("Outfit Studio closed (NPC gone)"); return;
+    }
+    if (g_stDress.e.valid() && g_stDress.state < 2 && g_stDress.state != -1) {
+        const int r = stepDress(g_stDress);
+        if (r > 0) g_stStatus = "look on - Enter saves it";
+        else if (r < 0) { g_stDress.state = -1; g_stStatus = "that look wouldn't go on, try another"; }
+    }
+}
+void drawStudio() {
+    if (!g_studio) return;
+    // a marker over the NPC
+    Vector3 head = pos(g_stPed);
+    head.z += 1.15f;
+    alignas(16) float sx = 0, sy = 0;
+    if (GRAPHICS::GET_SCREEN_COORD_FROM_WORLD_COORD(head, reinterpret_cast<Any>(&sx), reinterpret_cast<Any>(&sy)) && sx > 0 && sx < 1 && sy > 0 && sy < 1)
+        text("V", sx, sy - 0.03f, 0.030f, col::gold, 1, true);
+    const float x = 0.015f, w = 0.30f, y = 0.22f, rowH = 0.026f;
+    const int rows = 7;
+    drawRect(x, y, w, 0.034f + rowH * rows, col::panel);
+    drawRect(x, y, 0.003f, 0.034f + rowH * rows, col::pink);
+    text("OUTFIT STUDIO", x + 0.012f, y + 0.007f, 0.017f, col::gold, 0);
+    float ty = y + 0.034f;
+    auto row = [&](const std::string& t, uint32_t c) { text(t, x + 0.012f, ty, 0.0135f, c, 0); ty += rowH; };
+    row("NPC: " + nameOf(g_stModel), col::text);
+    const uint64_t src = g_stSources.empty() ? 0 : g_stSources[size_t(g_stSrc)];
+    row("Outfit from: " + (src == g_stModel ? std::string("its own looks") : nameOf(src)), col::dim);
+    row("Look " + std::to_string(g_stLook + 1) + " of " + std::to_string(std::max(0, g_stLooks)), col::text);
+    row(g_stStatus, col::mint);
+    row("Left/Right look   Up/Down borrow from another NPC", col::muted);
+    row("Enter SAVE for this model   Delete remove   Tab next NPC", col::muted);
+    row("F9 or Backspace close", col::muted);
+}
+
+// ---- the engine: every NPC nearby whose model has an outfit gets it ----
+double g_outfitScanAt = 0;
+void tickOutfits() {
+    if (g_now >= g_outfitScanAt) {
+        g_outfitScanAt = g_now + 0.5;
+        std::vector<Entity> raw;
+        const Ped self = me();
+        scanManaged([&](Any b) { PED::GET_PED_NEARBY_PEDS(self, b, -1); }, raw, 64);
+        const Vector3 c = pos(self);
+        const float range = kRanges[std::max(0, std::min(2, s_modestyRange))];
+        for (const Entity& e : raw) {
+            if (e == self || (g_studio && e == g_stPed) || !ENTITY::DOES_ENTITY_EXIST(e) || !ENTITY::IS_ENTITY_A_PED(e) || PED::IS_PED_A_PLAYER(e)) continue;
+            if (len(sub(pos(e), c)) > range) continue;
+            Dressing* found = nullptr;
+            for (Dressing& d : g_dressing) if (d.e == e) { found = &d; break; }
+            if (found) { found->seen = g_now; continue; }
+            const uint64_t model = vh::invoke<uint64_t>(game::kGetEntityModel, e);
+            OutfitRule r;
+            Dressing d;
+            d.e = e;
+            d.model = model;
+            d.seen = g_now;
+            if (!g_seenModels.count(model) && g_seenModels.size() < 600) {  // what each NPC type wears, once, for tuning
+                g_seenModels.insert(model);
+                const uint64_t ped = game::resolve(e);
+                const uint64_t meta = ped ? game::metaOf(ped) : 0;
+                uint32_t cats[64];
+                const int n = meta ? game::categories(meta, cats, 64) : -1;
+                const Verdict v = judge(cats, n);
+                std::string list;
+                for (int i = 0; i < n; ++i) { char b[12]; snprintf(b, sizeof b, " %08X", cats[i]); list += b; }
+                const bool byName = g_revealing.count(model) && g_revealing[model];
+                logLine("seen: %s name:%s clothes:%s%s", nameOf(model).c_str(), byName ? "revealing" : "ok",
+                        v.revealing || v.naked ? "revealing" : "ok", list.c_str());
+                if (!byName && (v.revealing || v.naked)) g_revealing[model] = true;  // the clothes give it away
+            }
+            if (savedRule(model, &r)) { d.src = r.src; d.look = r.look; }
+            else if (s_autoForced && g_revealing.count(model) && g_revealing[model]) {
+                d.src = forcedSource(model);
+                d.look = 0;
+                d.auto_ = true;
+                if (!d.src) continue;
+            } else continue;
+            g_dressing.push_back(d);
+        }
+        for (size_t i = 0; i < g_dressing.size();) {
+            if (g_now - g_dressing[i].seen > 5.0 || !ENTITY::DOES_ENTITY_EXIST(g_dressing[i].e)) { g_dressing[i] = g_dressing.back(); g_dressing.pop_back(); }
+            else ++i;
+        }
+    }
+    int budget = 3;
+    for (Dressing& d : g_dressing) {
+        if (budget <= 0) break;
+        if (d.state == -2) {  // the rule changed: start over with the saved one
+            OutfitRule r;
+            if (savedRule(d.model, &r)) { d.src = r.src; d.look = r.look; d.auto_ = false; }
+            d.state = 0;
+        }
+        if (d.state == 2) {  // on: catch a cutscene or a script changing the clothes back
+            if (g_now < d.recheck) continue;
+            d.recheck = g_now + 3.0;
+            const uint32_t s = clothesSig(d.e);
+            if (!d.sig) d.sig = s;
+            else if (s && s != d.sig) { d.state = 0; logLine("outfits: %s changed clothes, dressing again", nameOf(d.model).c_str()); }
+            continue;
+        }
+        if (d.state == -1) {
+            if (d.auto_ && g_now >= d.recheck) {  // try the next dressed NPC type once in a while
+                g_autoFailed.insert(d.src);
+                d.src = forcedSource(d.model);
+                d.state = d.src ? 0 : -1;
+                d.recheck = g_now + 2.0;
+            }
+            continue;
+        }
+        --budget;
+        const int r = stepDress(d);
+        if (r > 0) {
+            ++g_outfitsOn;
+            static std::set<uint64_t> logged;
+            if (logged.insert(d.model).second && logged.size() < 300)
+                logLine("outfits: %s now wears %s look %d%s", nameOf(d.model).c_str(), nameOf(d.src).c_str(), d.look, d.auto_ ? " (auto)" : "");
+        } else if (r < 0) {
+            d.state = -1;
+            d.recheck = g_now + 2.0;
+            logLine("outfits: %s: %s look %d wouldn't go on", nameOf(d.model).c_str(), nameOf(d.src).c_str(), d.look);
+        }
+    }
+}
+
+void tickModestyV6() {
+    tickStudio();
+    if (!s_modesty || !game::check()) return;
+    if (g_modelName.empty()) loadModels();
+    tickPlayerModesty();
+    tickOutfits();
+}
