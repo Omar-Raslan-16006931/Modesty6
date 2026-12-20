@@ -26,12 +26,28 @@ public static class Updater
 
     static string ExePath => Environment.ProcessPath!;
 
+    /// The real exe name, even when this copy was renamed to *.old* while it ran.
+    static string TargetExe
+    {
+        get
+        {
+            var p = ExePath;
+            var i = p.IndexOf(".exe.old", StringComparison.OrdinalIgnoreCase);
+            return i > 0 ? p[..(i + 4)] : p;
+        }
+    }
+
+    /// Deletes leftovers from earlier updates; one that is still running stays (no error).
     public static void CleanupOldExe()
     {
         try
         {
-            var old = ExePath + ".old";
-            if (File.Exists(old)) File.Delete(old);
+            var target = TargetExe;
+            foreach (var f in Directory.GetFiles(Path.GetDirectoryName(target)!, Path.GetFileName(target) + ".old*"))
+            {
+                if (string.Equals(f, ExePath, StringComparison.OrdinalIgnoreCase)) continue;
+                try { File.Delete(f); } catch { }
+            }
         }
         catch { }
     }
@@ -49,13 +65,12 @@ public static class Updater
     public static async Task ApplyAsync(Release rel, IProgress<double> pct = null)
     {
         var asset = rel.Assets.First(a => a.Name.Equals(AssetName, StringComparison.OrdinalIgnoreCase));
-        var exe = ExePath;
+        var exe = TargetExe;
         var fresh = exe + ".new";
-        var old = exe + ".old";
         await GitHub.DownloadAsync(asset.Url, fresh, pct);
         if (new FileInfo(fresh).Length < 100_000) { File.Delete(fresh); throw new IOException("the download looks broken"); }
-        if (File.Exists(old)) File.Delete(old);
-        File.Move(exe, old);
+        // a running exe can be renamed but not deleted: move it aside under a name nothing else uses
+        if (File.Exists(exe)) File.Move(exe, $"{exe}.old-{DateTime.Now:yyyyMMddHHmmss}");
         File.Move(fresh, exe);
         Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true });
         System.Windows.Application.Current.Shutdown();
