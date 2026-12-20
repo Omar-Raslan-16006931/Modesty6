@@ -11,7 +11,7 @@
     <RootNamespace>Modesty6Manager</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>6.6.3</Version>
+    <Version>6.7.0</Version>
     <Product>Modesty 6 Manager</Product>
 
     <!-- one self-contained .exe, no .NET install needed -->
@@ -33,17 +33,12 @@
     <Resource Include="app.ico" />
   </ItemGroup>
 
-  <ItemGroup>
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
-  </ItemGroup>
-
   <!-- the mod and its data are baked into the exe -->
   <ItemGroup>
     <EmbeddedResource Include="..\out\Modesty6.asi" LogicalName="Modesty6.asi" />
     <EmbeddedResource Include="..\data\peds.txt" LogicalName="peds.txt" />
     <EmbeddedResource Include="..\data\vehicles.txt" LogicalName="vehicles.txt" />
     <EmbeddedResource Include="..\data\locations.txt" LogicalName="locations.txt" />
-    <EmbeddedResource Include="Call\phone.html" LogicalName="phone.html" />
   </ItemGroup>
 
 </Project>

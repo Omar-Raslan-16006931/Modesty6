@@ -81,11 +81,6 @@ public partial class MainWindow : Window
         Pages.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease });
         PagesShift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(14, 0, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
     }
-    void Call_Click(object sender, RoutedEventArgs e)
-    {
-        try { Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--call") { UseShellExecute = false }); Status("Phone call opened (bottom right). Ctrl+Shift+P hides / shows it."); }
-        catch (Exception ex) { Warn("Couldn't open the call: " + ex.Message); }
-    }
     void Min_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
     void Close_Click(object sender, RoutedEventArgs e) => Close();
 
