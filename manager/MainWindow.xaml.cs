@@ -445,7 +445,7 @@ public partial class MainWindow : Window
         if (DataDir == null) { Warn("No saves found yet."); return; }
         var title = Directory.GetDirectories(DataDir).FirstOrDefault(d => Directory.Exists(Path.Combine(d, "saves")));
         try { if (title != null) Clipboard.SetText(title); } catch { }
-        Open("https://projects.ethanaldrich.net/gta6-save-editor/");
+        Open("https://projects.ethanaldrich.net/gta6-save-editor/editor.html");
         MessageBox.Show(this,
             "The save editor opens in your browser (it runs on your PC, nothing gets uploaded). Use Chrome or Edge.\n\n" +
             "1. Pick the larp / VODKA option and open your saves folder (its path is copied, just paste it):\n   " + (title ?? "(not found)") + "\n" +
