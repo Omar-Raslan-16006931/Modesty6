@@ -11,7 +11,7 @@
     <RootNamespace>Modesty6Manager</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>6.13.0</Version>
+    <Version>6.13.1</Version>
     <Product>Modesty 6 Manager</Product>
 
     <!-- one self-contained .exe, no .NET install needed -->

@@ -282,9 +282,13 @@ void drawStudio() {
 
 // ---- the engine: every NPC nearby whose model has an outfit gets it ----
 double g_outfitScanAt = 0;
+std::vector<Entity> g_plOthers;  // Jason/Lucia peds that aren't the player (cutscene doubles), found by the scan
+void tickPlayerLooks();
+
 void tickOutfits() {
     if (g_now >= g_outfitScanAt) {
         g_outfitScanAt = g_now + 0.25;
+        g_plOthers.clear();
         std::vector<Entity> raw;
         const Ped self = me();
         if (WorldGetAllFn all = worldGetAllFn()) {
@@ -305,6 +309,7 @@ void tickOutfits() {
             for (Dressing& d : g_dressing) if (d.e == e) { found = &d; break; }
             if (found) { found->seen = g_now; continue; }
             const uint64_t model = vh::invoke<uint64_t>(game::kGetEntityModel, e);
+            if (nameOf(model).rfind("player_", 0) == 0) { if (g_plOthers.size() < 8) g_plOthers.push_back(e); continue; }  // Jason/Lucia: see tickPlayerLooks
             if (!g_modelFemale.count(model)) {
                 const std::string nm = nameOf(model);
                 g_modelFemale[model] = femaleName(nm) || (nm.find("_m_") == std::string::npos && !PED::IS_PED_MALE(e));
@@ -417,6 +422,67 @@ void tickModestyV6() {
     tickStudio();
     if (!s_modesty || !game::check()) return;
     if (g_modelName.empty()) loadModels();
-    tickPlayerModesty();
     tickOutfits();
+    if (s_modestyPlayer) tickPlayerLooks();  // replaces the older piece-by-piece tickPlayerModesty
+}
+
+
+// ---- Jason and Lucia (showers, swimwear, scenes): their OWN clothes go back on ----
+// Not a borrowed outfit: the player model's own whole looks, the first one that covers, remembered per model.
+struct PlayerDress { Dressing d; bool active = false, on = false; int look = 0, tries = 0; double next = 0, onAt = 0; };
+std::map<Entity, PlayerDress, EntLess> g_plDress;
+std::map<uint64_t, int> g_plGoodLook;
+
+bool pedVerdict(const Entity& e, Verdict* out) {
+    const uint64_t ped = game::resolve(e);
+    const uint64_t meta = ped ? game::metaOf(ped) : 0;
+    uint32_t cats[64];
+    const int n = meta ? game::categories(meta, cats, 64) : -1;
+    if (n < 0) return false;
+    *out = judge(cats, n);
+    return true;
+}
+
+void tickPlayerLooks() {
+    if (!s_modesty) return;
+    std::vector<Entity> list;
+    const Ped self = me();
+    if (ENTITY::DOES_ENTITY_EXIST(self)) list.push_back(self);
+    for (const Entity& e : g_plOthers) if (e != self) list.push_back(e);
+    if (g_plDress.size() > 32) g_plDress.clear();
+    for (const Entity& e : list) {
+        PlayerDress& p = g_plDress[e];
+        if (g_now < p.next) continue;
+        p.next = g_now + 0.25;
+        if (p.active) {  // putting the look on
+            const int r = stepDress(p.d);
+            if (r == 0) continue;
+            p.active = false;
+            if (r < 0) { p.look++; p.next = g_now + 1.0; continue; }
+            p.on = true; p.onAt = g_now;
+            continue;
+        }
+        Verdict v;
+        if (!pedVerdict(e, &v)) continue;
+        const uint64_t model = vh::invoke<uint64_t>(game::kGetEntityModel, e);
+        if (!(v.naked || v.revealing)) {
+            if (p.on) { g_plGoodLook[model] = p.look; p.on = false; p.tries = 0; }
+            continue;
+        }
+        if (p.on && g_now - p.onAt < 0.6) continue;  // give the look a moment
+        if (p.on) {                                    // dressed, still showing: that look doesn't cover, or a scene undressed them again
+            if (++p.tries >= 2) { p.look++; p.tries = 0; }
+            p.on = false;
+            p.next = g_now + 0.5;
+            continue;
+        }
+        const int looks = lookCountOf(model);
+        if (looks <= 0) { p.next = g_now + 5.0; continue; }
+        if (!p.tries && g_plGoodLook.count(model)) p.look = g_plGoodLook[model];
+        p.look %= looks;
+        p.d = Dressing();
+        p.d.e = e; p.d.model = model; p.d.src = model; p.d.look = p.look;
+        p.active = true;
+        logLine("player: %s is undressed, putting look %d of their own back on", nameOf(model).c_str(), p.look);
+    }
 }
