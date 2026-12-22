@@ -59,8 +59,8 @@ public partial class MainWindow : Window
     bool NeedFolder() { if (Mods != null) return true; Warn("Pick your mods folder on the Home page first."); return false; }
     bool GameClosed()
     {
-        if (!Installer.FilesInUse(Mods)) return true;
-        Warn("The game still has the mod files open. Close the game (wait a few seconds after it closes), then try again.");
+        if (!Installer.GameRunning()) return true;
+        Warn("GTA VI is still running. Close the game (wait a few seconds after it closes), then try again.");
         return false;
     }
     void Dot(System.Windows.Shapes.Ellipse e, string key) => e.Fill = (Brush)FindResource(key);
@@ -168,9 +168,14 @@ public partial class MainWindow : Window
         try
         {
             Installer.InstallMod(Mods);
-            Status($"Modesty 6 v{Installer.ModVersionBundled} installed in {Mods}");
-            if (Installer.ViceHookVersion(Mods) == null && Ask("Modesty 6 needs ViceHook. Download the recommended ViceHook from its official GitHub now?"))
-                HookRec_Click(sender, e);
+            var hook = Installer.ViceHookVersion(Mods);
+            if (Installer.ViceHookNeedsReplacing(hook))
+            {
+                Installer.InstallBundledViceHook(Mods);
+                Status(hook == null ? $"Modesty 6 v{Installer.ModVersionBundled} and ViceHook {Installer.BundledViceHook} installed"
+                                    : $"Modesty 6 v{Installer.ModVersionBundled} installed, ViceHook {hook} updated to {Installer.BundledViceHook} (old one in mods\\_backup)");
+            }
+            else Status($"Modesty 6 v{Installer.ModVersionBundled} installed (ViceHook {hook} kept)");
         }
         catch (Exception ex) { Warn("Couldn't install: " + ex.Message); }
         RefreshAll();
@@ -188,8 +193,14 @@ public partial class MainWindow : Window
     async Task InstallHook(bool latest)
     {
         if (!NeedFolder() || !GameClosed()) return;
-        var what = latest ? "the latest ViceHook" : $"ViceHook {Installer.RecommendedViceHook} (tested on VODKA)";
-        if (!Ask($"Download {what} from github.com/{Installer.ViceHookRepo} and put ViceHook.dll in your mods folder? Your current one is backed up.")) return;
+        if (!latest)
+        {
+            try { Installer.InstallBundledViceHook(Mods); Status($"ViceHook {Installer.BundledViceHook} installed (no download needed)"); }
+            catch (Exception ex) { Warn("Couldn't install ViceHook: " + ex.Message); }
+            RefreshAll();
+            return;
+        }
+        if (!Ask($"Download the latest ViceHook from github.com/{Installer.ViceHookRepo}? It may not be tested on VODKA yet. Your current one is backed up.")) return;
         try
         {
             Status("Downloading ViceHook…");

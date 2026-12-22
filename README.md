@@ -36,6 +36,8 @@ The Manager checks for updates every time it opens and updates itself.
 
 ## Credits
 
+- [ViceHook](https://github.com/0x000NULL/vicehook) by Ethan Aldrich (MIT): the script hook. Version 0.20.0 ships inside the Manager (`manager/vendor`, with its license), so installing Modesty 6 also installs ViceHook.
+
 - [gta6-save-editor](https://github.com/0x000NULL/gta6-save-editor) by Ethan Aldrich (MIT): the story engine behind Story progress (save format, signer and story skip), bundled in `manager/engine` with its license.
 - [ViceHook](https://github.com/0x000NULL/vicehook) by 0x000NULL (MIT): the script hook; its SDK headers are in `mod/sdk`.
 - [Kerosene](https://github.com/ACDevkit/Kerosene) by ACDevkit (MIT): the game's clothing routines this mod calls were

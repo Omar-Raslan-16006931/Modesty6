@@ -125,6 +125,40 @@ public static class Installer
         return "installed";
     }
 
+    /// ViceHook 0.20.0 (MIT, Ethan Aldrich, github.com/0x000NULL/vicehook) ships inside this exe, so no download is needed.
+    public const string BundledViceHook = "0.20.0";
+    const string BundledViceHookSha = "f16a03e7bd13735acb4af59456485b8a8000900180034a5053b4ad982c46e681";
+
+    /// Old (before 0.10, e.g. 0.3.2 from other mods) or known-bad on VODKA 0.8.1 (0.26.x crashes at start).
+    public static bool ViceHookNeedsReplacing(string version)
+    {
+        if (version == null) return true;
+        if (!Version.TryParse(version.Split(' ')[0], out var v)) return false;  // unknown build: leave it
+        return v < new Version(0, 10) || (v.Major == 0 && v.Minor == 26);
+    }
+
+    /// Puts the bundled ViceHook.dll in (the old one goes to mods\_backup). Works even while a launcher holds the old file:
+    /// a loaded DLL can't be overwritten but can be renamed.
+    public static string InstallBundledViceHook(string mods)
+    {
+        Directory.CreateDirectory(mods);
+        byte[] dll;
+        using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("ViceHook.dll")!)
+        using (var m = new MemoryStream()) { s.CopyTo(m); dll = m.ToArray(); }
+        if (Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(dll)).ToLowerInvariant() != BundledViceHookSha)
+            throw new IOException("the ViceHook inside the Manager is damaged; download the Manager again");
+        var target = Path.Combine(mods, "ViceHook.dll");
+        if (File.Exists(target))
+        {
+            var backup = Path.Combine(mods, "_backup");
+            Directory.CreateDirectory(backup);
+            var old = $"ViceHook-{(ViceHookVersion(mods) ?? "old").Replace(' ', '_')}-{DateTime.Now:yyyyMMdd-HHmmss}.dll";
+            File.Move(target, Path.Combine(backup, old));
+        }
+        File.WriteAllBytes(target, dll);
+        return BundledViceHook;
+    }
+
     /// Mission skip and replay need ViceHook 0.10 or newer.
     public static bool ViceHookHasMissions(string version) =>
         version != null && Version.TryParse(version.Split(' ')[0], out var v) && v >= new Version(0, 10);
