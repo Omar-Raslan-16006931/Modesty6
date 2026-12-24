@@ -130,7 +130,7 @@ public partial class MainWindow : Window
         return a.Major == 0 ? -1 : Math.Sign(a.CompareTo(GitHub.ParseTag(Installer.ModVersionBundled)));
     }
 
-    enum MainAction { None, Install, Update, Play }
+    enum MainAction { None, Install, Update, Download, Play }
     MainAction _main;
 
     void RefreshHome()
@@ -138,41 +138,47 @@ public partial class MainWindow : Window
         var installed = Installer.ModVersionInstalled(Mods);
         var bundled = Installer.ModVersionBundled;
         var cmp = CompareMod(installed);
-        InstallModBtn.Visibility = cmp == 0 ? Visibility.Visible : Visibility.Collapsed;  // the big button installs and updates; an older one is never offered
+        var next = _update?.Tag.TrimStart('v');  // a newer version on GitHub: then the whole page says "update", not just one row
+        InstallModBtn.Visibility = cmp == 0 && next == null ? Visibility.Visible : Visibility.Collapsed;  // the big button installs and updates; an older one is never offered
         InstallModBtn.Content = "Reinstall";
         ModStatus.Text = installed == null ? "Not installed"
+                       : next != null ? $"{installed} installed, {next} is out"
                        : cmp < 0 ? $"You have {installed}, {bundled} is ready to go in"
                        : cmp > 0 ? $"{installed} installed. It's newer than this app, so there's nothing to do"
                        : $"{installed} installed, up to date";
-        Dot(ModDot, installed == null ? "Bad" : cmp < 0 ? "Gold" : "Good");
+        Dot(ModDot, installed == null ? "Bad" : cmp < 0 || next != null ? "Gold" : "Good");
 
         var hook = Installer.ViceHookVersion(Mods);
         var hookOk = !Installer.ViceHookNeedsReplacing(hook);  // the same rule the update uses, so "Update" always goes away after it
-        HookStatus.Text = hook == null ? "Not installed. Mods can't run without it" : hookOk ? $"{hook} installed. It runs the mods" : $"{hook} doesn't work with this mod";
+        HookStatus.Text = hook == null ? "Not installed. Mods can't run without it" : hookOk ? $"{hook} installed. A separate mod with its own version number" : $"{hook} doesn't work with this mod";
         HookRecBtn.Content = hook == null ? "Install" : hookOk ? "Reinstall" : "Update";
         Dot(HookDot, hook == null ? "Bad" : hookOk ? "Good" : "Gold");
 
         var canPlay = Paths.FindLauncher(Mods) != null;
-        _main = installed == null || hook == null ? MainAction.Install : cmp < 0 || !hookOk ? MainAction.Update : canPlay ? MainAction.Play : MainAction.None;
-        HeroTitle.Text = _main switch { MainAction.Install => "Let's set it up", MainAction.Update => "Update ready", _ => "Ready to play" };
+        _main = next != null ? MainAction.Download : installed == null || hook == null ? MainAction.Install : cmp < 0 || !hookOk ? MainAction.Update : canPlay ? MainAction.Play : MainAction.None;
+        HeroTitle.Text = _main switch { MainAction.Install => "Let's set it up", MainAction.Update => "Update ready", MainAction.Download => $"Update to {next}", _ => "Ready to play" };
         HeroText.Text = _main switch
         {
             MainAction.Install => "One click puts in Modesty 6 and everything it needs.",
             MainAction.Update => "Close the game, then update. It takes a second.",
+            MainAction.Download => "Close the game, then update. The app and the mod update together.",
             MainAction.Play => "Press " + MenuKeyName() + " in game to open the menu.",
             _ => "Start the game from your launcher. Press " + MenuKeyName() + " in game to open the menu.",
         };
-        PlayText.Text = _main switch { MainAction.Install => "Install", MainAction.Update => "Update", _ => "Play" };
-        PlayIcon.Text = _main is MainAction.Install or MainAction.Update ? "\uE896" : "\uE768";
-        PlayBtn.IsEnabled = _main != MainAction.None;
-        PlayAnywayBtn.Visibility = _main == MainAction.Update && canPlay ? Visibility.Visible : Visibility.Collapsed;
+        PlayText.Text = _main switch { MainAction.Install => "Install", MainAction.Update or MainAction.Download => "Update", _ => "Play" };
+        PlayIcon.Text = _main is MainAction.Install or MainAction.Update or MainAction.Download ? "\uE896" : "\uE768";
+        PlayBtn.IsEnabled = _main != MainAction.None && !_downloading;
+        UpdateBtn.Visibility = next != null ? Visibility.Collapsed : Visibility.Visible;
+        PlayAnywayBtn.Visibility = (_main is MainAction.Update or MainAction.Download) && canPlay && !_downloading ? Visibility.Visible : Visibility.Collapsed;
         KeyMenuText.Text = MenuKeyName();
     }
     string MenuKeyName() { try { return VkName(CurrentVk(new Ini(IniPath), "menu")); } catch { return "F4"; } }
 
     void Main_Click(object sender, RoutedEventArgs e)
     {
-        if (_main == MainAction.Play) Play_Click(sender, e); else InstallMod_Click(sender, e);
+        if (_main == MainAction.Play) Play_Click(sender, e);
+        else if (_main == MainAction.Download) Update_Click(sender, e);
+        else InstallMod_Click(sender, e);
     }
     // The picture keeps the card's round corners
     void Hero_SizeChanged(object sender, SizeChangedEventArgs e) =>
@@ -587,11 +593,11 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- Updates
     // The app carries the mod, so there's one version and one button: the app fetches its new self, opens again and puts the mod in.
-    bool _checking;
+    bool _checking, _downloading;
     void UpdateState(string text, string dot, string button, bool enabled = true)
     {
         UpdateText.Text = text; Dot(UpdateDot, dot); UpdateBtn.Content = button; UpdateBtn.IsEnabled = enabled;
-        UpdateBtn.Style = (Style)FindResource(_update != null ? "Primary" : typeof(Button));
+        if (Mods != null) RefreshHome();
     }
     async Task CheckUpdates()
     {
@@ -603,7 +609,7 @@ public partial class MainWindow : Window
         _checking = false;
         switch (state)
         {
-            case UpdateResult.Newer: UpdateState($"{rel.Tag.TrimStart('v')} is out. You have {Installer.ModVersionBundled}", "Gold", "Get it"); break;
+            case UpdateResult.Newer: UpdateState($"{rel.Tag.TrimStart('v')} is out. You have {Installer.ModVersionBundled}", "Gold", "Check now"); break;
             case UpdateResult.Latest: UpdateState($"You have the latest version, {Installer.ModVersionBundled}", "Good", "Check now"); break;
             default: UpdateState("Couldn't reach GitHub. Check your internet and try again", "Bad", "Try again"); break;
         }
@@ -615,19 +621,21 @@ public partial class MainWindow : Window
         var rel = _update;
         try
         {
-            UpdateState($"Downloading {rel.Tag.TrimStart('v')}…", "Gold", "Get it", false);
+            _downloading = true;
+            UpdateState($"Downloading {rel.Tag.TrimStart('v')}…", "Gold", "Check now", false);
             await Updater.ApplyAsync(rel, ShowProgress());
         }
         catch (Exception ex)
         {
             HideProgress();
+            _downloading = false;
             UpdateState("The download didn't finish: " + ex.Message, "Bad", "Try again");
         }
     }
     /// After the app updated itself: the mod in the game's folder is brought up to the same version, with no second click.
     void FinishUpdate()
     {
-        if (Mods == null || !_cfg.AutoUpdate) return;
+        if (Mods == null) return;
         var installed = Installer.ModVersionInstalled(Mods);
         if (installed == null || CompareMod(installed) >= 0 || Installer.GameRunning() || Installer.FilesInUse(Mods)) return;
         try { Installer.InstallMod(Mods); Status($"Modesty 6 updated from {installed} to {Installer.ModVersionBundled}"); }

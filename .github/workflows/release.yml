@@ -74,6 +74,13 @@ jobs:
           name: shots
           path: shots
           if-no-files-found: warn
+      - name: Temp pictures branch
+        if: github.ref == 'refs/heads/next'
+        shell: bash
+        run: |
+          mkdir /tmp/sb && cp shots/* /tmp/sb/ && cd /tmp/sb && git init -q -b shots && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm shots
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" shots
       - name: Is this version released yet?
         id: rel
         shell: pwsh
