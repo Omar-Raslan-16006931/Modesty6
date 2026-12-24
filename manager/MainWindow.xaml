@@ -83,7 +83,7 @@
                 <Grid Margin="30,28,30,28">
                   <StackPanel VerticalAlignment="Top" HorizontalAlignment="Left" MaxWidth="430">
                     <TextBlock x:Name="HeroTitle" Style="{StaticResource Display}" Text="Ready to play" FontSize="42" TextWrapping="Wrap"/>
-                    <TextBlock x:Name="HeroText" Text="…" FontSize="15" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="#E3E8F8" LineHeight="22"/>
+                    <TextBlock x:Name="HeroText" MaxWidth="350" HorizontalAlignment="Left" Text="…" FontSize="15" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="#E3E8F8" LineHeight="22"/>
                   </StackPanel>
                   <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Left" Orientation="Horizontal">
                     <Button x:Name="PlayBtn" Style="{StaticResource Big}" Click="Main_Click" AutomationProperties.Name="Play">

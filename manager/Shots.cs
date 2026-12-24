@@ -59,6 +59,9 @@ public partial class MainWindow
             State("99.0.0"); Note("newer"); 
             State("6.16.0"); Note("older"); await Snap("home-update");
             FinishUpdate(); Note("after its own update");
+            _update = new Release("v99.1.0", "", new(), "");
+            UpdateState($"99.1.0 is out. You have {Installer.ModVersionBundled}", "Gold", "Check now"); Note("new one on GitHub"); await Snap("home-out");
+            _update = null; UpdateState($"You have the latest version, {Installer.ModVersionBundled}", "Good", "Check now");
             var pages = new[] { PageSettings, PageOutfits, PageMods, PageSaves };
             foreach (var r in Descendants<System.Windows.Controls.RadioButton>(this).Where(r => r.Tag is string t && pages.Any(p => p.Name == "Page" + t)).ToList())
             {
