@@ -11,7 +11,7 @@
     <RootNamespace>Modesty6Manager</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>6.13.2</Version>
+    <Version>6.17.0</Version>
     <Product>Modesty 6 Manager</Product>
 
     <!-- one self-contained .exe, no .NET install needed -->
@@ -43,6 +43,7 @@
     <EmbeddedResource Include="..\data\peds.txt" LogicalName="peds.txt" />
     <EmbeddedResource Include="..\data\vehicles.txt" LogicalName="vehicles.txt" />
     <EmbeddedResource Include="..\data\locations.txt" LogicalName="locations.txt" />
+    <EmbeddedResource Include="..\data\objects.txt" LogicalName="objects.txt" />
     <EmbeddedResource Include="engine\engine.html" LogicalName="engine.html" />
     <EmbeddedResource Include="vendor\ViceHook.dll" LogicalName="ViceHook.dll" />
   </ItemGroup>

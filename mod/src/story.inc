@@ -206,7 +206,7 @@ void setStoryTo(const StoryMission& m) {
     snprintf(l, sizeof l, "jump 0x%08X", m.node);
     sayFlow(flow(l), "Story moved to " + missionName(m));
     notify("Now SAVE it: Pause -> Save Game -> pick an EMPTY slot");
-    notify("Then F6 -> Missions -> Done Saving");
+    notify("Then this menu -> Missions -> Done Saving");
     flash("SAVE TO AN EMPTY SLOT");
     logLine("story: new save at %s (backup %s)", missionName(m).c_str(), b.c_str());
 }
@@ -268,4 +268,55 @@ void buildOffers() {
         it.info = [] { return std::string(); };
         p.items.push_back(it);
     }
+}
+
+// The game's own Replay button on the recap page (pause menu, Progress, Missions). Rockstar left the button's slot and its
+// texts in the game but no code that starts a replay. The rebuilt data.rpf of "Mission Replay" fills the slot: the button
+// sends the mission's id on the script event channel PROGRESS_MENU, which no game script reads. This is the reader.
+// Scripts stand still while the pause menu is open, so the event is read the moment the menu is closed.
+const StoryMission* g_recapPick = nullptr;  // waiting for your yes
+double g_recapAt = 0;
+bool g_recapYesWas = true, g_recapNoWas = true;
+void tickRecapButton() {
+    static const uint32_t kChannel = joaat("PROGRESS_MENU");
+    for (int i = 0; i < 16; ++i) {
+        alignas(16) uint32_t msg[64] = {};
+        if (!vh::invoke<BOOL>(0x9C0D08DD9812A586ull, kChannel)) break;                             // EVENTS_UI_IS_PENDING
+        const BOOL got = vh::invoke<BOOL>(0x0D8086C86FDC8EFCull, kChannel, static_cast<void*>(msg));  // EVENTS_UI_PEEK_MESSAGE
+        vh::invoke<void>(0x0B7137C67175DC96ull, kChannel);                                         // EVENTS_UI_POP_MESSAGE
+        logLine("recap: event %d: %08X %08X %08X %08X %08X %08X %08X %08X", int(got), msg[0], msg[1], msg[2], msg[3], msg[4], msg[5], msg[6], msg[7]);
+        if (!got) continue;
+        for (const StoryMission& m : kStory) {
+            if (!*m.id) continue;
+            const uint32_t h = joaat(m.id);
+            bool hit = false;
+            for (int k = 0; k < 16 && !hit; ++k) hit = msg[k] == h;
+            if (!hit) continue;
+            g_recapPick = &m;
+            g_recapAt = g_now;
+            g_recapYesWas = g_recapNoWas = true;  // a key still down from the menu doesn't count
+            logLine("recap: Replay pressed for %s (%s)", m.id, m.title);
+            break;
+        }
+    }
+    if (!g_recapPick) return;
+    if (g_replaying) { notify("A replay is running: End Replay first"); g_recapPick = nullptr; return; }
+    const bool front = gameInFront() && !g_open;
+    const bool yes = front && ((GetAsyncKeyState(VK_RETURN) & 0x8000) || (g_getPad && padHeld(PAD_A)));
+    const bool no = front && ((GetAsyncKeyState(VK_BACK) & 0x8000) || (g_getPad && padHeld(PAD_B)));
+    const bool yesHit = yes && !g_recapYesWas, noHit = no && !g_recapNoWas;
+    g_recapYesWas = yes;
+    g_recapNoWas = no;
+    if (noHit || g_now - g_recapAt > 20.0) { notify("Replay cancelled"); g_recapPick = nullptr; return; }
+    if (!yesHit) return;
+    const StoryMission& m = *g_recapPick;
+    g_recapPick = nullptr;
+    // A node that doesn't exist: nothing can be passed, but the answer says when a mission holds the story flow.
+    if (storyReady(true) && flow("pass 0x00000001").find("runner is paused") != std::string::npos) {
+        notify("You're in a mission: finish or quit it, then replay");
+        return;
+    }
+    g_replayPending = m.node;  // your yes here is the second press
+    g_jumpAskedAt = g_now;
+    jumpMission(m);
 }

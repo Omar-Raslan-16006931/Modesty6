@@ -13,7 +13,10 @@ public partial class App : Application
             ex.Handled = true;
         };
         base.OnStartup(e);
-        MainWindow = new MainWindow();
-        MainWindow.Show();
+        var w = new MainWindow();
+        MainWindow = w;
+        w.Show();
+        var i = Array.IndexOf(e.Args, "--shots");  // the build's own check: pictures of every page into a folder, then it closes
+        if (i >= 0 && i + 1 < e.Args.Length) w.Shots(e.Args[i + 1]);
     }
 }

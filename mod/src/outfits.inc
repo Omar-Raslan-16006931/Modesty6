@@ -3,7 +3,7 @@
 //
 //   * Every NPC MODEL has looks (whole outfits) the game made for it. A look is put on whole with the game's own
 //     routine (game::dressLook, mode 2), so the body and the clothes come as one set and fit.
-//   * Outfit Studio (F9): walk up to an NPC, pick a covered look, Enter saves it for that model. Every NPC of that
+//   * Outfit Studio: walk up to an NPC, pick a covered look, Enter saves it for that model. Every NPC of that
 //     model wears it from then on, cutscenes too. Up/Down also lets you take a look from another, dressed NPC type
 //     (the "forced clothes" idea), for models that only have swimwear or nothing.
 //   * Revealing models with nothing saved get a dressed NPC's look automatically (same gender and body type).
@@ -49,33 +49,55 @@ uint64_t pedSeed(const Entity& e) {
 
 // A dressed street model of the same gender and a similar body: a different one for each NPC (variety).
 std::map<uint64_t, bool> g_modelFemale;  // story characters (cs_..., ig_...): the name doesn't say, the game does
-uint64_t forcedSource(uint64_t model, uint64_t seed = 0, int skip = 0) {
+// The last ones handed out: not used again until many others were, so a beach full of people is a crowd, not one outfit.
+std::deque<uint64_t> g_recentSrc;
+std::set<std::pair<uint64_t, int>> g_badLook;  // looks that turned out to show skin
+uint64_t randomBits() { return (uint64_t(rand()) << 45) ^ (uint64_t(rand()) << 30) ^ (uint64_t(rand()) << 15) ^ uint64_t(rand()); }
+uint64_t forcedSource(uint64_t model) {
     const std::string name = nameOf(model);
     auto gf = g_modelFemale.find(model);
     const bool female = femaleName(name) || (gf != g_modelFemale.end() && gf->second);
-    std::vector<uint64_t>& pool = female ? g_clothedF : g_clothedM;
-    if (pool.empty()) return 0;
     const std::string type = bodyType(name);
-    std::vector<uint64_t> same, ok;
-    for (uint64_t k : pool) {
-        if (donorBad(k)) continue;
-        const std::string t = bodyType(nameOf(k));
-        if (t == "xxl" && type != "xxl") continue;  // nobody gets a bigger body than they had
-        ok.push_back(k);
-        if (t == type) same.push_back(k);
+    const bool old = name.find("_o_") != std::string::npos;
+    const std::vector<uint64_t>* pools[2] = {female ? &g_clothedF : &g_clothedM, female ? &g_moreF : &g_moreM};
+    if (rand() % 100 < 45) std::swap(pools[0], pools[1]);
+    std::vector<uint64_t> ok;
+    for (int pass = 0; pass < 2; ++pass) {      // 0: nobody seen lately, 1: anyone
+        for (const std::vector<uint64_t>* pool : pools) {
+            ok.clear();
+            for (uint64_t k : *pool) {
+                if (donorBad(k)) continue;
+                auto rv = g_revealing.find(k);
+                if (rv != g_revealing.end() && rv->second) continue;  // its own clothes turned out to be revealing
+                const std::string n = nameOf(k);
+                if (bodyType(n) == "xxl" && type != "xxl") continue;   // nobody gets a bigger body than they had
+                if (!old && n.find("_o_") != std::string::npos) continue;  // or ages 40 years
+                if (!pass && std::find(g_recentSrc.begin(), g_recentSrc.end(), k) != g_recentSrc.end()) continue;
+                ok.push_back(k);
+            }
+            if (!ok.empty()) {
+                const uint64_t pick = ok[size_t(randomBits() % ok.size())];
+                g_recentSrc.push_back(pick);
+                while (g_recentSrc.size() > 60) g_recentSrc.pop_front();
+                return pick;
+            }
+        }
     }
-    // the same body type when there's a good choice of them, else any similar body
-    std::vector<uint64_t>& from = same.size() >= 6 ? same : ok;
-    if (from.empty()) return 0;
-    return from[size_t((seed ^ (model * 0x9E3779B1ull)) + uint64_t(skip) * 7919u) % from.size()];
+    return 0;
 }
 
 std::map<uint64_t, int> g_lookCount;  // donor model -> how many whole looks it has
 int lookCountOf(uint64_t model);
-int pickLook(uint64_t src, uint64_t seed) {
-    int n = lookCountOf(src);
-    return n > 1 ? int((seed >> 17) % uint64_t(n)) : 0;
+int pickLook(uint64_t src) {
+    const int n = lookCountOf(src);
+    if (n <= 1) return 0;
+    int l = int(randomBits() % uint64_t(n));
+    for (int t = 0; t < n && g_badLook.count({src, l}); ++t) l = (l + 1) % n;
+    return l;
 }
+// What each NPC got: the same one keeps the same outfit when you walk away and come back.
+std::map<uint64_t, std::pair<uint64_t, int>> g_given;
+bool s_mixAll = false;  // everybody on the street gets a random outfit
 
 // ---- putting a look on a ped (non-blocking: asked for, then tried each tick until the game has it) ----
 struct Dressing {
@@ -102,6 +124,7 @@ WorldGetAllFn worldGetAllFn() {
     if (!looked) { looked = true; HMODULE h = GetModuleHandleA("ViceHook.dll"); if (h) f = (WorldGetAllFn)GetProcAddress(h, "worldGetAll"); }
     return f;
 }
+bool pedVerdict(const Entity& e, Verdict* out);
 struct EntLess { bool operator()(const Entity& x, const Entity& y) const { return x.a != y.a ? x.a < y.a : x.b < y.b; } };
 std::map<Entity, double, EntLess> g_judgeAt;  // per ped: when to look at its clothes again (any NPC can undress, a cutscene, a script)
 int g_caught = 0;
@@ -115,6 +138,16 @@ uint32_t clothesSig(const Entity& e) {
     uint32_t s = 2166136261u;
     for (int i = 0; i < n; ++i) s = (s ^ cats[i]) * 16777619u;
     return s ^ uint32_t(n);
+}
+
+void autoOutfit(Dressing& d, bool another = false) {
+    const uint64_t id = pedSeed(d.e);
+    auto it = g_given.find(id);
+    if (it != g_given.end() && !another) { d.src = it->second.first; d.look = it->second.second; return; }
+    d.src = forcedSource(d.model);
+    d.look = d.src ? pickLook(d.src) : 0;
+    if (g_given.size() > 4000) g_given.clear();
+    g_given[id] = {d.src, d.look};
 }
 
 bool startDress(Dressing& d) {
@@ -139,7 +172,7 @@ int stepDress(Dressing& d) {
     return 0;
 }
 
-// ---- Outfit Studio (F9) ----
+// ---- Outfit Studio ----
 bool g_studio = false;
 Entity g_stPed;
 uint64_t g_stModel = 0;
@@ -190,7 +223,8 @@ bool studioPick(int skip) {
     g_stSources.clear();
     g_stSources.push_back(g_stModel);
     const std::string name = nameOf(g_stModel);
-    std::vector<uint64_t>& pool = femaleName(name) ? g_clothedF : g_clothedM;
+    std::vector<uint64_t> pool = femaleName(name) ? g_clothedF : g_clothedM;
+    { const std::vector<uint64_t>& more = femaleName(name) ? g_moreF : g_moreM; pool.insert(pool.end(), more.begin(), more.end()); }
     const std::string type = bodyType(name);
     for (uint64_t k : pool) if (bodyType(nameOf(k)) == type) g_stSources.push_back(k);
     for (uint64_t k : pool) if (bodyType(nameOf(k)) != type) g_stSources.push_back(k);
@@ -217,7 +251,8 @@ void studioOpen() {
 void studioClose() { g_studio = false; g_stPed = Entity{}; }
 // Keys while the studio is open (the menu is closed). True when the key was used.
 bool studioKey(int k) {
-    if (k == customVk("studio", VK_F9)) { if (g_studio) studioClose(); else studioOpen(); return true; }
+    const int studioVk = customVk("studio", 0);  // off until a key is picked in the Manager
+    if (studioVk && k == studioVk) { if (g_studio) studioClose(); else studioOpen(); return true; }
     if (!g_studio) return false;
     switch (k) {
     case VK_LEFT: case VK_NUMPAD4: --g_stLook; studioApply(); return true;
@@ -293,7 +328,9 @@ void tickOutfits() {
         const Ped self = me();
         if (WorldGetAllFn all = worldGetAllFn()) {
             raw.resize(512);
-            const int n = all(0 /* VH_WORLD_PEDS */, raw.data(), 512);
+            static int fails = 0;  // ViceHook before 0.21 or so can't read the ped list under VODKA 0.8.1: stop asking (it logs each time)
+            const int n = fails < 3 ? all(0 /* VH_WORLD_PEDS */, raw.data(), 512) : -1;
+            if (n < 0 && fails < 3 && ++fails == 3) logLine("outfits: this ViceHook can't list every ped here, only those near you are checked");
             if (n >= 0) raw.resize(std::min(n, 512)); else raw.clear();
         }
         if (raw.empty()) scanManaged([&](Any b) { PED::GET_PED_NEARBY_PEDS(self, b, -1); }, raw, 64);
@@ -335,8 +372,11 @@ void tickOutfits() {
             }
             if (savedRule(model, &r)) { d.src = r.src; d.look = r.look; }
             else if (s_autoForced && g_revealing.count(model) && g_revealing[model]) {
-                d.src = forcedSource(model, pedSeed(e));
-                d.look = d.src ? pickLook(d.src, pedSeed(e)) : 0;
+                autoOutfit(d);
+                d.auto_ = true;
+                if (!d.src) continue;
+            } else if (s_autoForced && s_mixAll && (nameOf(model).rfind("a_", 0) == 0)) {
+                autoOutfit(d);
                 d.auto_ = true;
                 if (!d.src) continue;
             } else {
@@ -363,8 +403,7 @@ void tickOutfits() {
                 }
                 if (!(v.naked || v.revealing)) continue;
                 if (!s_modestyMen && nameOf(model).find("_m_") != std::string::npos && !v.naked) continue;
-                d.src = forcedSource(model, pedSeed(e));
-                d.look = d.src ? pickLook(d.src, pedSeed(e)) : 0;
+                autoOutfit(d);
                 d.auto_ = true;
                 if (!d.src) continue;
                 ++g_caught;
@@ -389,15 +428,27 @@ void tickOutfits() {
             if (g_now < d.recheck) continue;
             d.recheck = g_now + 0.75;
             const uint32_t s = clothesSig(d.e);
-            if (!d.sig) d.sig = s;
+            if (!d.sig) {
+                d.sig = s;
+                Verdict v;
+                if (d.auto_ && d.tries < 8 && pedVerdict(d.e, &v) && (v.naked || v.revealing)) {  // that one shows skin too: never again, and another
+                    g_badLook.insert({d.src, d.look});
+                    logLine("outfits: %s look %d shows skin, picking another", nameOf(d.src).c_str(), d.look);
+                    ++d.tries;
+                    autoOutfit(d, true);
+                    d.state = d.src ? 0 : -1;
+                    d.sig = 0;
+                }
+            }
             else if (s && s != d.sig) { d.state = 0; logLine("outfits: %s changed clothes, dressing again", nameOf(d.model).c_str()); }
             continue;
         }
         if (d.state == -1) {
             if (d.auto_ && g_now >= d.recheck) {  // try the next dressed NPC type once in a while
                 if (d.look == 0) ++g_autoFails[d.src];  // a whole donor counts as failing only on its first look
-                d.src = forcedSource(d.model, pedSeed(d.e), ++d.tries);
-                d.look = d.src && d.tries < 2 ? pickLook(d.src, pedSeed(d.e)) : 0;
+                ++d.tries;
+                autoOutfit(d, true);
+                if (d.tries >= 2) d.look = 0;
                 d.state = d.src ? 0 : -1;
                 d.recheck = g_now + 2.0;
             }

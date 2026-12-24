@@ -1,5 +1,5 @@
 // Modesty 6 — a standalone story-mode mod menu for GTA VI (ViceHook plugin, .asi).
-// Own menu, own key (F6, or RB + d-pad right on a pad), Vice City look. Story mode only.
+// Own menu, own key (F4, or RB + d-pad right on a pad), Vice City look. Story mode only.
 //
 // Pages: Player, Superpowers, Vehicles (every model in Kerosene\vehicles.txt), Weapons, Teleport (waypoint and every
 // place in Kerosene\locations.txt), World (time, weather, gravity, game speed), Settings.
@@ -23,6 +23,18 @@
 #include <set>
 #include <string>
 #include <vector>
+
+#ifdef M6_SIM  // the stand-in game used for testing: keys come from the test
+static short g_simKeys[256];
+extern "C" __declspec(dllexport) void m6sim_key(int vk, int down) { g_simKeys[vk & 255] = short(down ? 0x8000 : 0); }
+static short simKeyState(int vk) { return g_simKeys[vk & 255]; }
+#define GetAsyncKeyState simKeyState
+static unsigned long long g_simClock = 100000;
+static int g_simAll = -1;
+extern "C" __declspec(dllexport) void m6sim_step(int ms, int all) { g_simClock += ms; if (all) g_simAll = 0; }
+static unsigned long long simClock() { return g_simClock; }
+#define GetTickCount64 simClock
+#endif
 
 #include "natives.h"
 #include "storylist.h"
@@ -165,9 +177,15 @@ uint32_t mix(uint32_t a, uint32_t b, float t) {
 CRITICAL_SECTION g_keyLock;
 std::deque<int> g_keyQueue;   // presses (with typing repeats) for the menu
 volatile bool g_down[256];    // held now
+volatile LONG g_tapsE = 0;    // short presses of E not used yet
 
 void onKeyboard(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL, BOOL isUpNow) {
     if (key >= 256) return;
+    if (key == 'E') {  // a tap of E is a Mk2 rocket; holding E stays the game's (switch character)
+        static ULONGLONG since = 0;
+        if (!isUpNow && !g_down[key]) since = GetTickCount64();
+        else if (isUpNow && g_down[key] && GetTickCount64() - since < 280) InterlockedIncrement(&g_tapsE);
+    }
     g_down[key] = !isUpNow;
     if (!isUpNow) {
         EnterCriticalSection(&g_keyLock);
@@ -189,8 +207,10 @@ enum : WORD { PAD_UP = 0x0001, PAD_DOWN = 0x0002, PAD_LEFT = 0x0004, PAD_RIGHT =
 // Keys the player can pick for powers.
 const std::vector<std::string> kKeyNames = {"X", "Z", "G", "B", "Caps Lock", "J", "K", "L", "N", "Mouse 4", "Mouse 5", "Off"};
 const int kKeyVk[] = {'X', 'Z', 'G', 'B', VK_CAPITAL, 'J', 'K', 'L', 'N', VK_XBUTTON1, VK_XBUTTON2, 0};
-const std::vector<std::string> kOpenKeyNames = {"F6", "F4", "F7", "F8", "F9", "F10", "F11"};
-const int kOpenKeyVk[] = {VK_F6, VK_F4, VK_F7, VK_F8, VK_F9, VK_F10, VK_F11};
+// Not F5 to F10: VODKA has those (F6 locks and unlocks the mouse cursor, which is where the stray cursor came from).
+const std::vector<std::string> kOpenKeyNames = {"F4", "F2", "F3", "F11", "Home", "End", "Num *"};
+const int kOpenKeyVk[] = {VK_F4, VK_F2, VK_F3, VK_F11, VK_HOME, VK_END, VK_MULTIPLY};
+bool layerKey(int vk) { return vk >= VK_F5 && vk <= VK_F10; }
 
 bool g_powerKeyWas[256];
 bool g_powerKeysOk = false;
@@ -205,6 +225,9 @@ bool powerKeyPressed(int idx, const char* key = nullptr) {
     return d && !was;
 }
 bool gameInFront() {
+#ifdef M6_SIM
+    return true;
+#endif
     DWORD pid = 0;
     GetWindowThreadProcessId(GetForegroundWindow(), &pid);
     return pid == GetCurrentProcessId();
@@ -238,6 +261,11 @@ void iniLoad() {
         if (eq != std::string::npos) g_ini[trim(s.substr(0, eq))] = trim(s.substr(eq + 1));
     }
     fclose(f);
+    g_ini.erase("menu.key");  // before 6.17: an index into another list, F6 by default
+    for (const char* k : {"menu.vk", "studio.vk"}) {
+        auto it = g_ini.find(k);
+        if (it != g_ini.end() && layerKey(atoi(it->second.c_str()))) g_ini.erase(it);
+    }
 }
 void iniSave() {
     FILE* f = fopen((g_dir + "Modesty6.ini").c_str(), "w");
@@ -684,6 +712,14 @@ void releaseProtection() {
     g_invOwned = g_ragOwned = false;
 }
 
+// What the hero you play adds to the powers (extras.inc)
+namespace fun { bool post(std::function<void()> f, size_t most); bool heroStrong(); bool heroJumps(); bool heroFlies(); float heroSpeed(); float flyMul(); void off(); }
+bool heroStrong() { return fun::heroStrong(); }
+bool heroJumps() { return fun::heroJumps(); }
+bool heroFlies() { return fun::heroFlies(); }
+float heroSpeed() { return fun::heroSpeed(); }
+float heroFlyMul() { return fun::flyMul(); }
+
 // ---- Flight ----
 void startFlying() {
     const Ped p = me();
@@ -707,7 +743,7 @@ void stopFlying() {
 }
 void tickFlight(const Ped& p, float dt) {
     if (!g_flying) return;
-    if (!s_flight || inVehicle(p) || ENTITY::IS_ENTITY_DEAD(p)) { stopFlying(); return; }
+    if (!(s_flight || heroFlies()) || inVehicle(p) || ENTITY::IS_ENTITY_DEAD(p)) { stopFlying(); return; }
     ENTITY::SET_ENTITY_HAS_GRAVITY(p, FALSE);
     PED::SET_PED_CAN_RAGDOLL(p, FALSE);
     g_protectUntil = std::max(g_protectUntil, g_now + 0.5);
@@ -725,7 +761,7 @@ void tickFlight(const Ped& p, float dt) {
         if (std::fabs(lx) > 0.2f) rt = lx;
     }
     if (!g_open && g_getPad) { if (padHeld(PAD_A)) up = 1.f; if (padHeld(PAD_B)) up = -1.f; }
-    const float sp = s_flySpeed * ((k(VK_SHIFT) || (!g_open && padHeld(PAD_RB))) ? 3.f : 1.f);
+    const float sp = s_flySpeed * heroFlyMul() * ((k(VK_SHIFT) || (!g_open && padHeld(PAD_RB))) ? 3.f : 1.f);
     const Vector3 target = vec((f.x * fw + right.x * rt) * sp, (f.y * fw + right.y * rt) * sp, (f.z * fw) * sp + up * sp * 0.7f);
     const float kk = std::min(1.f, dt * 3.5f);
     g_flyVel = vec(g_flyVel.x + (target.x - g_flyVel.x) * kk, g_flyVel.y + (target.y - g_flyVel.y) * kk, g_flyVel.z + (target.z - g_flyVel.z) * kk);
@@ -739,7 +775,8 @@ Boost g_boost;
 bool g_rateSet = false;
 void tickSpeed(const Ped& p, float dt) {
     Boost& b = g_boost;
-    if (!s_speed || g_flying) {
+    const float mult = std::max(s_speed ? s_speedMult : 0.f, heroSpeed());
+    if (mult <= 0.f || g_flying) {
         if (g_rateSet) PED::SET_PED_MOVE_RATE_OVERRIDE(p, 1.0f);
         g_rateSet = false;
         b.integ = b.ramp = 0;
@@ -763,7 +800,7 @@ void tickSpeed(const Ped& p, float dt) {
     }
     const float base = TASK::IS_PED_SPRINTING(p) ? 7.0f : TASK::IS_PED_RUNNING(p) ? 4.5f : TASK::IS_PED_WALKING(p) ? 1.6f : 0.f;
     if (base <= 0.f || hs < 0.5f * base) { b.integ = b.ramp = 0; b.ground = hs; return; }
-    const float target = base * s_speedMult;
+    const float target = base * mult;
     b.ground = std::min(hs, target);
     const float ff = (target - base) / 0.8f;
     b.integ = std::max(-ff, std::min(70.f, b.integ + 2.5f * (target - hs) * dt / 0.8f));
@@ -779,7 +816,7 @@ void tickSpeed(const Ped& p, float dt) {
 // ---- Super Jump ----
 void tickJump(const Ped& p) {
     const bool j = PED::IS_PED_JUMPING(p) != FALSE;
-    if (s_jump && !g_flying && j && !g_jumpWas && PED::IS_PED_ON_FOOT(p)) { g_jumpPending = true; g_jumpAt = g_now; protect(1.5); }
+    if ((s_jump || heroJumps()) && !g_flying && j && !g_jumpWas && PED::IS_PED_ON_FOOT(p)) { g_jumpPending = true; g_jumpAt = g_now; protect(1.5); }
     g_jumpWas = j;
     if (!g_jumpPending) return;
     if (g_now - g_jumpAt > 0.8) { g_jumpPending = false; return; }
@@ -835,7 +872,7 @@ void applyTimeScale() {
 void setSlowmo(bool on) { g_slowmo = on; applyTimeScale(); flash(on ? "BULLET TIME" : "BULLET TIME OFF"); }
 void tickStrength(const Ped& p) {
     const bool m = PED::IS_PED_RUNNING_MELEE_TASK(p) != FALSE;
-    if (s_strength && m && !g_meleeWas) g_meleeHitAt = g_now + 0.25;
+    if ((s_strength || heroStrong()) && m && !g_meleeWas) g_meleeHitAt = g_now + 0.25;
     g_meleeWas = m;
     if (g_meleeHitAt < 0 || g_now < g_meleeHitAt) return;
     g_meleeHitAt = -1;
@@ -927,8 +964,385 @@ void spawnCar(const VehEntry& e) {
     if (s_spawnInside) PED::SET_PED_INTO_VEHICLE(p, v, -1);
     if (s_vehGod) ENTITY::SET_ENTITY_INVINCIBLE(v, TRUE);
     g_lastSpawned = v;
-    g_open = false;
     notify("Spawned " + e.label);
+}
+// ---- Oppressor Mk2 (a converted model in mods\loose\modesty6-mk2, made on the player's own PC from their own GTA V) ----
+// The model takes the place of the Pulsebike's, so any Pulsebike is a Mk2 while those files are there. Here: hover, boost, rockets,
+// with the fighter jet's own engine effects and rockets.
+const char* const kMk2Model = "pulsebike";
+bool mk2Installed() { return GetFileAttributesA((g_dir + "loose\\modesty6-mk2\\stream\\pulsebike_hi.zft").c_str()) != INVALID_FILE_ATTRIBUTES; }
+struct Mk2 {
+    Vehicle v;
+    bool on = false, boost = false;
+    Vector3 vel{};
+    float yaw = 0, turn = 0, yawRate = 0, roll = 0, pitch = 0, thrust = 0, boostGlow = 0;
+    double checkAt = 0, fireAt = 0, lockFrom = 0, wheelsAt = 0, lockAt = 0, bornAt = 0;
+    int side = 0, wheelTries = 0;
+    Vehicle lock;
+    float step = 0.03f;  // the time between ticks, evened out
+    int burner = 0, exhaust = 0, tips[2] = {0, 0};  // the running effects (0: none)
+    double fxAt = 0;
+    int sets = 0, ticks = 0;  // for the log
+    float offSum = 0;
+    bool told = false;
+} g_mk2;
+typedef void (*DrawPolyFn)(const float*, int, uint32_t);
+typedef void (*DrawLineFn)(float, float, float, float, float, uint32_t);
+typedef int (*GetPartsFn)(Vehicle, uint32_t*, int);
+typedef BOOL (*RemovePartFn)(Vehicle, uint32_t);
+DrawPolyFn g_drawPoly = nullptr;
+DrawLineFn g_drawLine = nullptr;
+GetPartsFn g_getParts = nullptr;
+RemovePartFn g_removePart = nullptr;
+void mk2Functions() {
+    static bool done = false;
+    if (done) return;
+    done = true;
+    HMODULE h = GetModuleHandleW(L"ViceHook.dll");
+    if (!h) return;
+    g_drawPoly = reinterpret_cast<DrawPolyFn>(reinterpret_cast<void*>(GetProcAddress(h, "drawPoly")));
+    g_drawLine = reinterpret_cast<DrawLineFn>(reinterpret_cast<void*>(GetProcAddress(h, "drawLine")));
+    g_getParts = reinterpret_cast<GetPartsFn>(reinterpret_cast<void*>(GetProcAddress(h, "getVehicleParts")));
+    g_removePart = reinterpret_cast<RemovePartFn>(reinterpret_cast<void*>(GetProcAddress(h, "removeVehiclePart")));
+}
+// The game's own particle effects. The two that start one have no name in ViceHook's list; the arguments are those the game's scripts
+// pass (story000: 0x5841BD5608DDAE5F(effect, entity, offset, rotation, scale, 0, 0, 0, 1, 0)).
+int startFx(Hash effect, Entity on, Vector3 offset, Vector3 rot, float scale) {
+    GRAPHICS::USE_PARTICLE_FX_ASSET(int(joaat("veh_core")));
+    return vh::invoke<int>(0x5841BD5608DDAE5Full, effect, on, offset, rot, scale, 0.f, 0.f, 0.f, TRUE, 0);
+}
+void stopFx(int& fx) {
+    if (fx && GRAPHICS::DOES_PARTICLE_FX_LOOPED_EXIST(fx)) GRAPHICS::STOP_PARTICLE_FX_LOOPED(fx, FALSE);
+    fx = 0;
+}
+void mk2StopFx() { stopFx(g_mk2.burner); stopFx(g_mk2.exhaust); stopFx(g_mk2.tips[0]); stopFx(g_mk2.tips[1]); }
+// What the Lazer's entry in the game's vfxvehicleinfo names: the afterburner with its "throttle", the jet exhaust, the wingtip trails.
+void mk2Fx(Vehicle v, float speed) {
+    static int say = 3;
+    const bool look = g_now >= g_mk2.fxAt;
+    if (look) {
+        g_mk2.fxAt = g_now + 0.5;
+        const Hash core = joaat("veh_core");
+        if (!STREAMING::HAS_NAMED_PTFX_ASSET_LOADED(core)) STREAMING::REQUEST_NAMED_PTFX_ASSET(core);
+    }
+    auto keep = [&](int& fx, bool want, const char* name, Vector3 at, float scale) {
+        if (!want) { stopFx(fx); return; }
+        if (!look || (fx && GRAPHICS::DOES_PARTICLE_FX_LOOPED_EXIST(fx))) return;
+        fx = startFx(joaat(name), v, at, vec(0, 0, 0), scale);
+        if (say > 0) { --say; logLine("mk2: %s started: %d, running %s", name, fx, fx && GRAPHICS::DOES_PARTICLE_FX_LOOPED_EXIST(fx) ? "yes" : "no"); }
+    };
+    const Vector3 nozzle = vec(0.f, -1.05f, -0.215f);  // just inside the model's pipe: it ends at y -1.14 and is 0.23 m wide
+    const float throttle = std::min(1.f, 0.2f + g_mk2.thrust * 0.4f + g_mk2.boostGlow * 0.4f);  // never out: a weak flame at idle
+    keep(g_mk2.exhaust, true, "veh_plane_exhaust_jet", nozzle, 0.3f);
+    keep(g_mk2.burner, true, "veh_plane_afterburner", nozzle, 0.29f);
+    if (g_mk2.burner) {
+        GRAPHICS::SET_PARTICLE_FX_LOOPED_EVOLUTION(g_mk2.burner, int(joaat("throttle")), throttle, TRUE);
+        GRAPHICS::SET_PARTICLE_FX_LOOPED_SCALE(g_mk2.burner, 0.23f + 0.06f * std::min(1.f, g_mk2.thrust) + 0.04f * g_mk2.boostGlow);
+    }
+    const bool fast = speed > (g_mk2.tips[0] ? 45.f : 55.f);
+    keep(g_mk2.tips[0], fast, "veh_plane_wingtip", vec(-0.6f, -0.9f, 0.05f), 0.5f);
+    keep(g_mk2.tips[1], fast, "veh_plane_wingtip", vec(0.6f, -0.9f, 0.05f), 0.5f);
+}
+
+// The bike it is built on has wheels; the Mk2 has none.
+void mk2Wheels(Vehicle v) {
+    if (!g_getParts || !g_removePart || g_mk2.wheelTries >= 4 || g_now < g_mk2.wheelsAt) return;
+    g_mk2.wheelsAt = g_now + 0.4;
+    ++g_mk2.wheelTries;
+    static std::set<uint32_t> wheels;
+    if (wheels.empty()) {
+        char n[64];
+        for (const char* kind : {"street", "custom", "sports", "classic", "offroad", "bicycle"})
+            for (int i = 1; i <= 12; ++i) { snprintf(n, sizeof n, "rim_motorbike_%s_%03d", kind, i); wheels.insert(joaat(n)); }
+        for (const char* t : {"tyre_motorbike_%03d", "tyre_motorbike_american_%03d", "tyre_motorbike_offroad_%03d", "tyre_motorbike_street_%03d", "tyre_motorbike_sports_%03d"})
+            for (int i = 1; i <= 12; ++i) { snprintf(n, sizeof n, t, i); wheels.insert(joaat(n)); }
+    }
+    uint32_t parts[256];
+    const int n = std::min(256, g_getParts(v, parts, 256));
+    int seen = 0, off = 0;
+    std::string list;
+    for (int i = 0; i < n; ++i) {
+        char b[12];
+        snprintf(b, sizeof b, " %08X", parts[i]);
+        list += b;
+        if (wheels.count(parts[i])) { ++seen; if (g_removePart(v, parts[i])) ++off; }
+    }
+    logLine("mk2: try %d: %d parts, %d of them wheels, %d taken off", g_mk2.wheelTries, n, seen, off);
+    if (g_mk2.wheelTries == 1) for (size_t i = 0; i < list.size(); i += 400) logLine("mk2: parts%s", list.substr(i, 400).c_str());
+    if (n >= 0 && seen == 0) g_mk2.wheelTries = 4;
+}
+
+void mk2Release() {
+    if (!g_mk2.on) return;
+    g_mk2.on = false;
+    mk2StopFx();
+    const Vehicle v = g_mk2.v;
+    if (exists(v)) {
+        VEHICLE::SET_VEHICLE_GRAVITY(v, TRUE);
+        const float h = ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND(v, FALSE);
+        if (h < 3.5f) {  // parked standing on its fins: it has no wheels to stand on
+            const Vector3 at = pos(v);
+            const float unit = g_units == 1 ? 57.2957795f : 1.f;
+            ENTITY::SET_ENTITY_VELOCITY(v, vec(0, 0, 0));
+            ENTITY::SET_ENTITY_ROTATION(v, vec(0, 0, g_mk2.yaw * unit), 2, TRUE);
+            ENTITY::SET_ENTITY_COORDS_NO_OFFSET(v, vec(at.x, at.y, at.z - h + 0.62f), FALSE, FALSE, FALSE, -1.0f);
+            ENTITY::FREEZE_ENTITY_POSITION(v, TRUE);
+        }
+    }
+    const Ped p = me();
+    if (p.valid()) PED::SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(p, 0);
+    protect(4.0);
+}
+void spawnMk2() {
+    if (!mk2Installed()) { notify("Mk2 model files are missing (mods\\loose\\modesty6-mk2)"); return; }
+    const VehEntry e{"", "Oppressor Mk2", modelKey(kMk2Model)};
+    fun::post([e] { spawnCar(e); }, 200);
+}
+float wrapPi(float a) { a = std::fmod(a, 6.2831853f); return a > 3.14159265f ? a - 6.2831853f : a < -3.14159265f ? a + 6.2831853f : a; }
+
+// The fighter jet's (lazer's) own rocket: its launchers use the weapon vehicle_weapon_missile_turret with the setup 0x750A50D2,
+// the one that loads w_ammo_jet_rocket_01 (weapon_metadata.rpf, vehicleweapons).
+constexpr Hash kJetLauncher = 0x750A50D2;
+const Hash kJetRocketIds[] = {kJetLauncher, 0x45EAE10D, 0x2EC9D476};
+struct JetRocket { bool on = false, seen = false; double at = 0; Vehicle target; Hash id = 0; float pace = 0; Vector3 way{}; bool clear = false; } g_jet;
+bool findJetRocket(const Ped& p, Vector3* where, Entity* what) {
+    for (Hash id : kJetRocketIds) {
+        if (g_jet.id && id != g_jet.id) continue;
+        alignas(16) float c[8] = {};
+        alignas(16) Entity e[2] = {};
+        if (!MISC::GET_PROJECTILE_OF_PROJECTILE_TYPE_WITHIN_DISTANCE(p, id, 400.f, reinterpret_cast<Any>(c), reinterpret_cast<Any>(e), FALSE, FALSE)) continue;
+        *where = vec(c[0], c[1], c[2]);
+        *what = e[0];
+        if (!g_jet.id) { g_jet.id = id; logLine("mk2: the jet's rocket flies (type %08X, entity %s)", unsigned(id), e[0].valid() ? "yes" : "no"); }
+        return true;
+    }
+    return false;
+}
+void fireMk2(const Ped& p, Vehicle v, const Vector3& from, const Vector3& to, Vehicle target) {
+    // the same arguments the game's own scripts pass
+    MISC::SHOOT_SINGLE_BULLET_BETWEEN_COORDS_IGNORE_ENTITY_NEW(from, to, 100, TRUE, kJetLauncher, p, TRUE, -1.0f, v, TRUE, TRUE, FALSE, Entity{});
+    static bool told = false;
+    if (!told) { told = true; logLine("mk2: first shot of the jet's launcher (%08X)", unsigned(kJetLauncher)); }
+    g_jet.on = true; g_jet.seen = false; g_jet.clear = false; g_jet.at = g_now; g_jet.target = target;
+}
+void guideJetRocket(const Ped& p) {
+    if (!g_jet.on) return;
+    Vector3 at;
+    Entity e;
+    if (findJetRocket(p, &at, &e)) {
+        g_jet.seen = true;
+        if (e.valid() && exists(e)) {
+            const Vehicle mine = myVehicle();
+            if (!g_jet.clear && mine.valid()) { g_jet.clear = true; ENTITY::SET_ENTITY_NO_COLLISION_ENTITY(e, mine, FALSE); ENTITY::SET_ENTITY_NO_COLLISION_ENTITY(mine, e, FALSE); }
+            const Vector3 go = velocity(e);
+            const float sp = std::max(len(go), g_jet.pace);  // always faster than the bike was
+            Vector3 d = len(go) > 15.f ? norm(go) : g_jet.way;
+            if (g_jet.target.valid() && exists(g_jet.target)) {  // and bent towards the locked vehicle
+                const Vector3 to = norm(sub(pos(g_jet.target), at));
+                if (dot(to, d) > 0.f) d = norm(vec(d.x + (to.x - d.x) * 0.5f, d.y + (to.y - d.y) * 0.5f, d.z + (to.z - d.z) * 0.5f));
+            }
+            ENTITY::SET_ENTITY_VELOCITY(e, vec(d.x * sp, d.y * sp, d.z * sp));
+        }
+        if (g_now - g_jet.at > 8.0) g_jet.on = false;
+        return;
+    }
+    if (g_jet.seen || g_now - g_jet.at > 0.6) g_jet.on = false;
+}
+bool onScreen(Vector3 w, float* x, float* y) {
+    alignas(16) float sx[4] = {-1, 0, 0, 0}, sy[4] = {-1, 0, 0, 0};
+    if (!GRAPHICS::GET_SCREEN_COORD_FROM_WORLD_COORD(w, reinterpret_cast<Any>(sx), reinterpret_cast<Any>(sy))) return false;
+    *x = sx[0]; *y = sy[0];
+    return std::isfinite(*x) && std::isfinite(*y) && *x > 0.f && *x < 1.f && *y > 0.f && *y < 1.f;
+}
+// The sight: an open square in the middle of the screen. With a vehicle near it, a second one closes in on that vehicle (locking), then
+// turns into a red diamond on it (locked) with the distance. aiming 0..1: how far the lock has got.
+constexpr double kLockTime = 0.7;
+void mk2Sight(bool have, Vector3 target, float dist, float aiming, float ready) {
+    if (!g_drawLine || g_open) return;
+    const float a = 0.5625f;  // 16:9: x is wider than y
+    auto line = [&](float x0, float y0, float x1, float y1, float w, uint32_t c) {
+        g_drawLine(x0, y0, x1, y1, w + 0.0022f, (c & 0xFFu) / 3u);  // a dark edge, to be read against the sky
+        g_drawLine(x0, y0, x1, y1, w, c);
+    };
+    auto square = [&](float x, float y, float h, float corner, float w, uint32_t c) {  // only its corners: corner 0..1 of a half side
+        for (int sx = -1; sx <= 1; sx += 2) for (int sy = -1; sy <= 1; sy += 2) {
+            line(x + sx * h * a, y + sy * h, x + sx * h * a * (1.f - corner), y + sy * h, w, c);
+            line(x + sx * h * a, y + sy * h, x + sx * h * a, y + sy * h * (1.f - corner), w, c);
+        }
+    };
+    const uint32_t white = 0xF2F6FFE0u, amber = 0xFFC247F0u, red = 0xFF3B30FFu;
+    const bool locked = have && aiming >= 1.f;
+    const uint32_t c = locked ? red : white;
+    square(0.5f, 0.5f, 0.030f, 0.45f, 0.0022f, c);
+    line(0.5f - 0.0016f * a, 0.5f, 0.5f + 0.0016f * a, 0.5f, 0.0030f, c);
+    if (ready < 1.f) line(0.5f - 0.030f * a, 0.538f, 0.5f + (-0.030f + 0.060f * ready) * a, 0.538f, 0.0022f, amber);  // reloading
+    float x, y;
+    if (!have || !onScreen(target, &x, &y)) return;
+    char t[40];
+    if (!locked) {
+        const float e = aiming * aiming * (3.f - 2.f * aiming), h = 0.075f - 0.045f * e;
+        square(0.5f + (x - 0.5f) * e, 0.5f + (y - 0.5f) * e, h, 0.35f, 0.0022f, amber);
+        drawText("LOCKING", x, y + 0.040f, 0.015f, amber, 1);
+        return;
+    }
+    const float d = 0.024f;
+    line(x, y - d, x + d * a, y, 0.0028f, red); line(x + d * a, y, x, y + d, 0.0028f, red);
+    line(x, y + d, x - d * a, y, 0.0028f, red); line(x - d * a, y, x, y - d, 0.0028f, red);
+    square(x, y, 0.034f, 0.3f, 0.0022f, red);
+    snprintf(t, sizeof t, "LOCKED  %.0f m", dist);
+    drawText(t, x, y + 0.042f, 0.016f, red, 1);
+}
+
+void tickMk2(const Ped& p, float dt) {
+    mk2Functions();
+    const Vehicle v = myVehicle();
+    if (g_mk2.on && (!v.valid() || !(v == g_mk2.v) || ENTITY::IS_ENTITY_DEAD(p))) mk2Release();
+    if (!v.valid()) return;
+    if (!g_mk2.on) {
+        if (g_now < g_mk2.checkAt) return;
+        g_mk2.checkAt = g_now + 0.25;
+        if (g_units == 0 || !mk2Installed() || vh::invoke<uint64_t>(0x6DEF2C9A2589560Cull, v) != modelKey(kMk2Model)) return;
+        const Vector3 f = ENTITY::GET_ENTITY_FORWARD_VECTOR(v);
+        ENTITY::FREEZE_ENTITY_POSITION(v, FALSE);
+        g_mk2 = Mk2{};
+        g_mk2.on = true;
+        g_mk2.v = v;
+        g_mk2.vel = velocity(v);
+        g_mk2.yaw = std::atan2(-f.x, f.y);
+        g_mk2.bornAt = g_now;
+        VEHICLE::SET_VEHICLE_ENGINE_ON(v, TRUE, TRUE, FALSE);
+        PED::SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(p, 1);
+        logLine("mk2: flying");
+        notify("Mk2: W/S fly, A/D turn, SPACE climb, CTRL down, SHIFT boost, tap E rocket");
+    }
+    mk2Wheels(v);
+    // the ticks come unevenly (and about 12 a second at a low frame rate): turn by an evened time, or the turning jerks
+    g_mk2.step += (dt - g_mk2.step) * 0.15f;
+    dt = g_mk2.step;
+    const bool keys = g_powerKeysOk;
+    auto k = [&](int vk) { return keys && ((GetAsyncKeyState(vk) & 0x8000) || keyDown(vk)); };
+    float fw = (k('W') ? 1.f : 0.f) - (k('S') ? 0.6f : 0.f), turn = (k('A') ? 1.f : 0.f) - (k('D') ? 1.f : 0.f);
+    float up = (k(VK_SPACE) ? 1.f : 0.f) - (k(VK_CONTROL) ? 1.f : 0.f);
+    bool boost = k(VK_SHIFT), fire = InterlockedExchange(&g_tapsE, 0) > 0 && keys;
+    if (!g_open && g_getPad) {  // left stick flies and turns, A up, X down, LB boost, RB rockets
+        auto curve = [](float x) { const float a = std::max(0.f, (std::fabs(x) - 0.15f) / 0.85f); return (x < 0 ? -1.f : 1.f) * a * (0.4f + 0.6f * a); };
+        const float ly = curve(float(g_pad.thumbLY) / 32767.f), lx = curve(float(g_pad.thumbLX) / 32767.f);
+        if (ly != 0.f) fw = ly;
+        if (lx != 0.f) turn = -lx;
+        if (padHeld(PAD_A)) up = 1.f;
+        if (padHeld(PAD_X)) up = -1.f;
+        boost |= padHeld(0x0100);
+        fire |= padPressed(PAD_RB);
+    }
+    if (boost && fw < 0.2f) fw = 1.f;
+    // The Pulsebike's engine under it heard W too and screamed at full revs with no wheels to turn, and its steering pulled against ours: the
+    // flying keys are kept from the game, and the engine gets a third of the throttle, for its sound.
+    if (g_blockKey && !g_open && keys) for (int vk : {int('W'), int('A'), int('S'), int('D'), VK_SPACE, VK_CONTROL, VK_LCONTROL, VK_SHIFT, VK_LSHIFT}) g_blockKey(vk);
+    PAD::SET_CONTROL_VALUE_NEXT_FRAME(0, joaat("INPUT_VEH_ACCELERATE"), 0.12f + 0.2f * g_mk2.thrust);
+    g_mk2.boost = boost;
+    auto ease = [&](float& x, float to, float rate) { x += (to - x) * (1.f - std::exp(-rate * dt)); };
+    // the throttle spools up and down like a jet's, it isn't on or off
+    ease(g_mk2.thrust, std::max(0.f, fw), fw > g_mk2.thrust ? 1.8f : 1.3f);
+    ease(g_mk2.boostGlow, boost ? 1.f : 0.f, boost ? 3.f : 1.8f);
+    Vector3& c = g_mk2.vel;
+    const float going = std::sqrt(c.x * c.x + c.y * c.y);
+    ease(g_mk2.turn, turn, turn != 0.f ? 5.f : 6.f);  // the stick itself eases, then the bike follows it
+    ease(g_mk2.yawRate, g_mk2.turn * (1.5f - 0.7f * std::min(1.f, going / 70.f)), 4.f);
+    // The steering has a heading of its own, which the speed follows and the bike is held to. Spinning the bike alone isn't enough: at speed
+    // the game's bike physics turns the nose back to where it is going (0.3 of the spin or less came out).
+    g_mk2.yaw = wrapPi(g_mk2.yaw + g_mk2.yawRate * dt);
+    const Vector3 f = vec(-std::sin(g_mk2.yaw), std::cos(g_mk2.yaw), 0.f);
+    const float h = ENTITY::GET_ENTITY_HEIGHT_ABOVE_GROUND(v, FALSE);
+    // thrust against drag: the top speed comes from the two, 42 m/s and 90 with the afterburner
+    const Vector3 right = vec(f.y, -f.x, 0.f);
+    float along = c.x * f.x + c.y * f.y, aside = c.x * right.x + c.y * right.y;
+    const float drag = 0.75f, top = 42.f + 48.f * g_mk2.boostGlow;
+    const float push = fw < 0.f ? (along > 1.f ? fw * 45.f : fw * 14.f) : g_mk2.thrust * top * drag;
+    along += (push - along * drag) * dt;
+    if (fw == 0.f && g_mk2.thrust < 0.05f && std::fabs(along) < 0.4f) along = 0.f;
+    ease(aside, 0.f, 3.5f);
+    const float floorAt = 1.2f;
+    float wantZ = up * (14.f + 10.f * g_mk2.boostGlow);
+    if (h < floorAt) wantZ = std::max(wantZ, (floorAt - h) * 4.f);
+    ease(c.z, wantZ, h < floorAt ? 5.f : 2.2f);
+    c.x = f.x * along + right.x * aside;
+    c.y = f.y * along + right.y * aside;
+    const Vector3 real = velocity(v);
+    if (g_now - g_mk2.bornAt > 1.0 && len(c) > 20.f && len(real) < len(c) * 0.25f) {  // hit something: lose the speed, over a few ticks
+        c.x += (real.x - c.x) * 0.35f; c.y += (real.y - c.y) * 0.35f; c.z += (real.z - c.z) * 0.35f;
+    }
+    ease(g_mk2.roll, -g_mk2.yawRate * (0.10f + 0.36f * std::min(1.f, going / 35.f)), 3.f);
+    ease(g_mk2.pitch, std::max(-0.4f, std::min(0.4f, c.z / 45.f)) - 0.05f * g_mk2.thrust, 2.5f);
+    const float unit = g_units == 1 ? 57.2957795f : 1.f;
+    VEHICLE::SET_VEHICLE_GRAVITY(v, FALSE);
+    // Set outright only as far as the physics didn't get it there by itself: what it did right isn't jumped.
+    const Vector3 nf = ENTITY::GET_ENTITY_FORWARD_VECTOR(v);
+    const Vector3 nr = sub(ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(v, vec(1.f, 0.f, 0.f)), pos(v));
+    const float yawOff = wrapPi(g_mk2.yaw - std::atan2(-nf.x, nf.y));
+    const float pitchOff = g_mk2.pitch - std::asin(std::max(-1.f, std::min(1.f, nf.z)));
+    const float rollOff = g_mk2.roll + std::asin(std::max(-1.f, std::min(1.f, nr.z)));
+    const float worst = std::max(std::fabs(yawOff), std::max(std::fabs(pitchOff), std::fabs(rollOff)));
+    if (worst > 0.012f) { ENTITY::SET_ENTITY_ROTATION(v, vec(g_mk2.pitch * unit, g_mk2.roll * unit, g_mk2.yaw * unit), 2, TRUE); ++g_mk2.sets; }
+    ++g_mk2.ticks;
+    g_mk2.offSum += std::fabs(yawOff);
+    ENTITY::SET_ENTITY_ANGULAR_VELOCITY(v, vec(0.f, 0.f, g_mk2.yawRate));
+    if (!g_mk2.told && g_now - g_mk2.bornAt > 25.0) {
+        g_mk2.told = true;
+        logLine("mk2: flight: %.0f ms a tick, angle set on %d of %d ticks, heading off by %.3f on average, speed asked %.1f real %.1f", dt * 1000.f, g_mk2.sets, g_mk2.ticks, g_mk2.offSum / float(g_mk2.ticks), len(c), len(real));
+    }
+    ENTITY::SET_ENTITY_VELOCITY(v, c);
+    mk2Fx(v, going);
+    // rockets: two launchers, homing on the vehicle nearest to where you look
+    const Vector3 cam = camForward(), here = pos(v);
+    if (g_mk2.lock.valid()) {  // keep the one being locked while it stays near the sight
+        const bool there = exists(g_mk2.lock);
+        const Vector3 to = there ? sub(pos(g_mk2.lock), here) : Vector3{};
+        if (!there || len(to) > 220.f || dot(norm(to), cam) < 0.88f) g_mk2.lock = Vehicle{};
+    }
+    if (!g_mk2.lock.valid() && g_now >= g_mk2.lockAt) {
+        g_mk2.lockAt = g_now + 0.4;
+        float best = 0.95f;
+        for (const Near& n : around(here, 180.f)) {
+            if (n.d < 10.f || !ENTITY::IS_ENTITY_A_VEHICLE(n.e)) continue;
+            const float d = dot(norm(sub(n.at, here)), cam);
+            if (d > best) { best = d; g_mk2.lock = n.e; g_mk2.lockFrom = g_now; }
+        }
+    }
+    // where the middle of the screen points at
+    const Vector3 eye = CAM::GET_GAMEPLAY_CAM_COORD();
+    Vector3 aimAt = vec(eye.x + cam.x * 400.f, eye.y + cam.y * 400.f, eye.z + cam.z * 400.f);
+    const float skip = len(sub(here, eye)) + 3.f;
+    {
+        alignas(16) uint64_t hit[4] = {}, where[4] = {}, normal[4] = {}, ent[4] = {};
+        const int test = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(vec(eye.x + cam.x * skip, eye.y + cam.y * skip, eye.z + cam.z * skip), aimAt, 511, v, 7);
+        SHAPETEST::GET_SHAPE_TEST_RESULT(test, reinterpret_cast<Any>(hit), reinterpret_cast<Any>(where), reinterpret_cast<Any>(normal), reinterpret_cast<Any>(ent), FALSE);
+        if (uint32_t(hit[0]) == 1) {
+            const float* w = reinterpret_cast<const float*>(where);
+            const Vector3 q = vec(w[0], w[1], w[2]);
+            if (std::isfinite(q.x) && std::isfinite(q.y) && std::isfinite(q.z) && len(sub(q, eye)) < 420.f) aimAt = q;
+        }
+    }
+    const bool have = g_mk2.lock.valid();
+    const float aiming = have ? float(std::min(1.0, (g_now - g_mk2.lockFrom) / kLockTime)) : 0.f;
+    const bool locked = have && aiming >= 1.f;
+    const Vector3 lockPos = have ? pos(g_mk2.lock) : Vector3{};
+    mk2Sight(have, lockPos, len(sub(lockPos, here)), aiming, std::max(0.f, std::min(1.f, 1.f - float(g_mk2.fireAt - g_now) / 0.6f)));
+    if (fire && g_now >= g_mk2.fireAt) {
+        g_mk2.fireAt = g_now + 0.6;
+        g_mk2.side ^= 1;
+        // The rocket starts slower than a boosting bike, which then ran into it: start it as far ahead as the bike gets in a quarter of a
+        // second (less with something close in front), and speedRocket keeps it faster than the bike.
+        const Vector3 nose = ENTITY::GET_ENTITY_FORWARD_VECTOR(v);
+        const float ahead = std::max(3.f, std::min(4.f + going * 0.25f, len(sub(aimAt, here)) * 0.5f));
+        const Vector3 from = ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS(v, vec(g_mk2.side ? 0.45f : -0.45f, ahead, -0.15f));
+        const bool front = dot(cam, nose) > 0.3f;
+        const Vector3 to = !front ? vec(from.x + nose.x * 300.f, from.y + nose.y * 300.f, from.z + nose.z * 300.f) : locked ? lockPos : aimAt;
+        const Vehicle target = locked && front ? g_mk2.lock : Vehicle{};
+        g_jet.pace = going + 70.f;
+        g_jet.way = norm(sub(to, from));
+        fireMk2(p, v, from, to, target);
+    }
+    guideJetRocket(p);
 }
 void repairVehicle() {
     const Vehicle v = myVehicle();
@@ -975,14 +1389,12 @@ bool groundZ(float x, float y, float* z) {
     return std::isfinite(*z);
 }
 struct TpJob { bool on = false; Entity e; float x = 0, y = 0, lift = 1.f; double until = 0, nextTry = 0; } g_tp;
-void closeMenu() { g_open = false; }
 void teleportTo(float x, float y, float z) {
     const Ped p = me();
     if (!exists(p)) return;
     const Vehicle v = myVehicle();
     const Entity e = v.valid() ? v : p;
     const float lift = v.valid() ? 1.5f : 1.0f;
-    closeMenu();  // back to the game right away (no cursor left on screen)
     if (z != 0.f) {
         STREAMING::REQUEST_COLLISION_AT_COORD(vec(x, y, z));
         ENTITY::SET_ENTITY_COORDS_NO_OFFSET(e, vec(x, y, z + lift), FALSE, FALSE, FALSE, -1.0f);
@@ -1070,8 +1482,14 @@ void tickWorld() {
     if (s_keepWeather && g_now >= g_weatherNext) { g_weatherNext = g_now + 10.0; applyWeather(); }
 }
 
+#include "catalog.h"
+}  // namespace m6
+namespace m6 {
+#include "extras.inc"
+
 // ---- everything off ----
 void allOff() {
+    fun::off();
     stopFlying();
     g_slowmo = false;
     s_flight = s_speed = s_jump = s_strength = s_iron = false;
@@ -1114,6 +1532,15 @@ void drawHud() {
         text(g_flash, 0.5f, 0.78f, 0.030f, withAlpha(col::pink, a), 1);
     }
     drawStudio();
+    if (g_recapPick && !g_open) {  // Replay was picked on the recap page
+        const std::string t = "Replay \"" + std::string(*g_recapPick->title ? g_recapPick->title : g_recapPick->id) + "\"?";
+        drawRect(0.34f, 0.70f, 0.32f, 0.115f, col::panel);
+        drawRect(0.34f, 0.70f, 0.32f, 0.003f, col::pink);
+        text(t.c_str(), 0.5f, 0.716f, 0.024f, col::gold, 1);
+        text("ENTER / A  start        BACKSPACE / B  cancel", 0.5f, 0.752f, 0.016f, col::text, 1);
+        text("Not during a mission. Your saves are backed up, saving is paused.", 0.5f, 0.782f, 0.0135f, col::dim, 1);
+    }
+    fun::drawInfo();
     if ((!s_hud && !g_replaying && !g_newSaveMode) || g_open) return;
     const char* rows[12];
     uint32_t cols[12];
@@ -1121,6 +1548,9 @@ void drawHud() {
     auto addr = [&](bool on, const char* t, uint32_t c) { if (on && n < 12) { rows[n] = t; cols[n] = c; ++n; } };
     addr(g_replaying, "REPLAY - SAVING PAUSED", col::gold);
     addr(g_newSaveMode, "NEW SAVE - SAVE TO AN EMPTY SLOT", col::gold);
+    std::string gun = "GUN: " + fun::kGuns[size_t(fun::s_gun)];
+    addr(fun::s_gun > 0, gun.c_str(), col::gold);
+    addr(fun::s_auto, "CHAOS MODE", col::pink);
     addr(g_flying, "FLYING", col::mint);
     addr(s_flight && !g_flying, "FLIGHT READY", col::dim);
     addr(s_speed, "SUPER SPEED", col::pink);
@@ -1155,7 +1585,7 @@ void buildMenu() {
               weapons = newPage("Weapons"), teleport = newPage("Teleport"), world = newPage("World"), settings = newPage("Settings");
 
     const int modesty = newPage("Modesty"), missions = newPage("Missions");
-    link(g_home, "Modesty", "Dresses everyone in bikinis, underwear or nothing. On by default.", modesty, [] { return modestyStatus(); });
+    link(g_home, "Modesty", "Covers everyone in swimwear, underwear or nothing with a random outfit. On by default.", modesty, [] { return modestyStatus(); });
     link(g_home, "Teleport", "Waypoint, auto teleport, 1400+ places.", teleport, [] { return std::string(s_autoTp ? "AUTO" : ""); });
     link(g_home, "Missions", "Skip missions, auto-skip, mission replay.", missions);
     link(g_home, "Player", "Invincibility, invisible, wanted level, health.", player);
@@ -1169,8 +1599,10 @@ void buildMenu() {
 
     // Modesty
     toggle(modesty, "Modesty", "No nudity, no bikinis, no underwear. The SAME NPC stays (same AI, spot, dialogue, dancing): a whole covered outfit goes on, nobody is hidden or swapped.", &s_modesty, [] { if (!s_modesty) modestyOff(); }, "modesty.on");
-    action(modesty, "Outfit Studio (F9)", "Walk up to an NPC: Left/Right pick a look, Up/Down borrow a dressed NPC's outfit, Enter saves it for every NPC of that type.", [] { g_open = false; studioOpen(); });
+    action(modesty, "Outfit Studio", "Walk up to an NPC: Left/Right pick a look, Up/Down borrow a dressed NPC's outfit, Enter saves it for every NPC of that type.", [] { g_open = false; studioOpen(); });
     toggle(modesty, "Auto-Dress Revealing NPCs", "NPC types with nothing saved get a dressed NPC's outfit (same gender and body type) automatically.", &s_autoForced, nullptr, "modesty.auto");
+    toggle(modesty, "Random Outfits for Everyone", "Not only revealing NPCs: everybody on the street gets a random outfit. Costs some FPS.", &s_mixAll, nullptr, "modesty.mixall");
+    action(modesty, "New Outfits Now", "Everyone who was dressed by the mod gets a different outfit.", [] { g_given.clear(); g_dressing.clear(); notify("New outfits for everyone"); });
     toggle(modesty, "Dress Jason & Lucia", "Your character gets a shirt and pants from their own wardrobe when they show skin.", &s_modestyPlayer, nullptr, "modesty.player");
     list(modesty, "Range", "How far around you. Near is the lightest.", &s_modestyRange, {"Near", "Normal", "Far"}, nullptr, "modesty.range");
     header(modesty, "Status");
@@ -1258,6 +1690,7 @@ void buildMenu() {
     const int spawn = newPage("Spawn Vehicle");
     link(vehicles, "Spawn Vehicle", "Every vehicle in the game, by category.", spawn, [] { char b[16]; snprintf(b, sizeof b, "%d", int(g_vehicles.size())); return std::string(b); });
     toggle(vehicles, "Spawn Inside", "Put you in the driver's seat of what you spawn.", &s_spawnInside, nullptr, "veh.inside");
+    action(vehicles, "Oppressor Mk2", "Flying rocket bike. W/S fly, A/D turn, Space up, Ctrl down, Shift boost, E rockets. Pad: left stick, A up, X down, LB boost, RB rockets.", spawnMk2);
     header(vehicles, "Your Vehicle");
     action(vehicles, "Repair", "Fixes the vehicle you're in.", repairVehicle);
     action(vehicles, "Flip Upright", "Puts it back on its wheels.", flipVehicle);
@@ -1273,7 +1706,7 @@ void buildMenu() {
             const std::string& c = g_vehicles[i].cat;
             if (!cats.count(c)) { cats[c] = newPage(c); order.push_back(c); }
             const VehEntry* e = &g_vehicles[i];
-            action(cats[c], e->label, "Spawn it in front of you.", [e] { spawnCar(*e); });
+            action(cats[c], e->label, "Spawn it in front of you.", [e] { const VehEntry x = *e; fun::post([x] { spawnCar(x); }); });
         }
         for (const std::string& c : order) {
             char b[16];
@@ -1333,8 +1766,16 @@ void buildMenu() {
     list(world, "Gravity", "Moon jumps and floating cars.", &s_gravity, kGravityNames, [] { MISC::SET_GRAVITY_LEVEL(s_gravity); });
     list(world, "Game Speed", "Slows the whole game down.", &s_gameSpeed, kGameSpeedNames, applyTimeScale);
 
+    fun::build(g_home, player, vehicles, weapons, world);
+    {   // the main page in the order people look for things
+        static const char* const order[] = {"Modesty", "Heroes", "Crazy Guns", "Spawner", "Chaos", "Vehicles", "Weapons", "Player", "Superpowers", "Teleport", "World", "Missions", "Settings"};
+        auto place = [&](const Item& it) { for (int i = 0; i < int(sizeof order / sizeof order[0]); ++i) if (it.label == order[i]) return i; return 99; };
+        std::vector<Item>& l = g_pages[g_home].items;
+        std::stable_sort(l.begin(), l.end(), [&](const Item& a, const Item& b) { return place(a) < place(b); });
+    }
+
     // Settings
-    list(settings, "Open Key", "The key that opens and closes Modesty 6 (pad: RB + d-pad right).", &s_openKey, kOpenKeyNames, [] { dropCustom("menu"); }, "menu.key");
+    list(settings, "Open Key", "The key that opens and closes Modesty 6 (pad: RB + d-pad right).", &s_openKey, kOpenKeyNames, [] { dropCustom("menu"); }, "menu.openkey");
     list(settings, "Menu Position", "Left or right side of the screen.", &g_side, {"Left", "Right"}, nullptr, "menu.side");
     {
         static int sizeIdx = 1;
@@ -1348,6 +1789,9 @@ void buildMenu() {
     infoRow(settings, "Made by", "", [] { return std::string("Omar Raslan"); });
 }
 
+#ifdef M6_SIM
+extern "C" __declspec(dllexport) void m6sim_hero(int h) { fun::s_hero = h; }
+#endif
 // =====================================================================================================================
 // The script
 // =====================================================================================================================
@@ -1415,8 +1859,9 @@ void blockMenuKeys() {
     }
 }
 
+const char kVersionTag[] = "M6_VERSION_TAG=" M6_VERSION ";";  // the Manager reads the version out of the file
 void scriptMain() {
-    logLine("Modesty 6 %s started", M6_VERSION);
+    logLine("Modesty 6 %s started", strchr(kVersionTag, '=') + 1);
     HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
     if (vh) {
         g_getPad = reinterpret_cast<GetPadFn>(reinterpret_cast<void*>(GetProcAddress(vh, "getPadState")));
@@ -1428,6 +1873,7 @@ void scriptMain() {
     loadVehicles();
     loadPlaces();
     buildMenu();
+    fun::startWorker();
     game::check();
     if (game::state < 0) notify("Modesty: " + game::why);
     notify(g_ini.count("menu.vk") ? std::string("Modesty 6 ready - press your menu key") : "Modesty 6 ready - press " + kOpenKeyNames[std::max(0, std::min(int(kOpenKeyNames.size()) - 1, s_openKey))]);
@@ -1439,6 +1885,21 @@ void scriptMain() {
         g_now = t;
 
         handleMenuInput();
+#ifdef M6_SIM
+        if (g_simAll >= 0) {  // every row of every page, once each way (long lists: the first few)
+            static size_t pg = 0, it = 0;
+            if (pg < g_pages.size()) {
+                if (it < g_pages[pg].items.size() && it < 60) {
+                    Item i = g_pages[pg].items[it];
+                    valueText(i);
+                    if (i.b) { *i.b = !*i.b; }
+                    if (i.i) *i.i = std::min(*i.i + 1, i.kind == Kind::List ? int(i.opts.size()) - 1 : i.imax);
+                    if (i.fn) { logLine("sim: %s / %s", g_pages[pg].title.c_str(), i.label.c_str()); i.fn(); }
+                    ++it;
+                } else { ++pg; it = 0; }
+            } else { logLine("sim: all rows done"); g_simAll = -1; }
+        }
+#endif
         blockMenuKeys();
         learnUnits();
         g_powerKeysOk = !g_open && gameInFront();
@@ -1452,6 +1913,7 @@ void scriptMain() {
             if (powerKeyPressed(k_time, "keys.time")) setSlowmo(!g_slowmo);
             if (powerKeyPressed(k_boost, "keys.boost") && inVehicle(p)) boostVehicle();
             tickFlight(p, dt);
+            tickMk2(p, dt);
             tickSpeed(p, dt);
             tickJump(p);
             tickStrength(p);
@@ -1459,7 +1921,9 @@ void scriptMain() {
             tickVehicle();
             tickWorld();
             tickModestyV6();
+            tickRecapButton();
             tickReplay();
+            fun::tick(p, dt);
             tickTeleport();
             tickAutoTp();
             if ((g_invOwned || g_ragOwned) && !s_iron && !g_flying && g_now >= g_protectUntil && !inAir(p)) releaseProtection();

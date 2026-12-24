@@ -28,10 +28,15 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         LoadCfg();
-        VersionText.Text = $"Manager v{Installer.ModVersionBundled}";
+        VersionText.Text = "version " + Installer.ModVersionBundled;
         AutoUpdate.IsChecked = _cfg.AutoUpdate;
         FillFolders();
-        Loaded += async (_, _) => { AnimatePage(); if (_cfg.AutoUpdate) await CheckUpdates(false); };
+        Loaded += async (_, _) =>
+        {
+            AnimatePage();
+            FinishUpdate();
+            if (_cfg.AutoUpdate) await CheckUpdates();
+        };
     }
 
     // ---------------------------------------------------------------- settings file of the Manager
@@ -54,8 +59,8 @@ public partial class MainWindow : Window
     }
     void HideProgress() => Progress.Visibility = Visibility.Collapsed;
     static void Open(string path) { try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); } catch { } }
-    bool Ask(string q) => MessageBox.Show(this, q, "Modesty 6 Manager", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
-    void Warn(string s) => MessageBox.Show(this, s, "Modesty 6 Manager", MessageBoxButton.OK, MessageBoxImage.Warning);
+    bool Ask(string q, string yes = "Yes", string no = "No") => Dialog.Show(this, q, yes, no);
+    void Warn(string s) => Dialog.Show(this, s, "OK");
     bool NeedFolder() { if (Mods != null) return true; Warn("Pick your mods folder on the Home page first."); return false; }
     bool GameClosed()
     {
@@ -117,49 +122,61 @@ public partial class MainWindow : Window
     }
     void Refresh_Click(object sender, RoutedEventArgs e) => RefreshAll();
 
+    /// -1 the installed mod is older than the one in this app, 0 the same, 1 newer (put there by hand, or by a newer Manager).
+    static int CompareMod(string installed)
+    {
+        if (installed == null) return -1;
+        var a = GitHub.ParseTag(installed);
+        return a.Major == 0 ? -1 : Math.Sign(a.CompareTo(GitHub.ParseTag(Installer.ModVersionBundled)));
+    }
+
+    enum MainAction { None, Install, Update, Play }
+    MainAction _main;
+
     void RefreshHome()
     {
         var installed = Installer.ModVersionInstalled(Mods);
         var bundled = Installer.ModVersionBundled;
-        if (installed == null)
-        {
-            ModStatus.Text = "Not installed yet.";
-            InstallModBtn.Content = "Install";
-            Dot(ModDot, "Dim");
-        }
-        else if (installed != bundled)
-        {
-            ModStatus.Text = $"v{installed} installed. v{bundled} is ready.";
-            InstallModBtn.Content = "Update";
-            Dot(ModDot, "Gold");
-        }
-        else
-        {
-            ModStatus.Text = $"v{installed} installed. All good.";
-            InstallModBtn.Content = "Reinstall";
-            Dot(ModDot, "Good");
-        }
+        var cmp = CompareMod(installed);
+        InstallModBtn.Visibility = cmp == 0 ? Visibility.Visible : Visibility.Collapsed;  // the big button installs and updates; an older one is never offered
+        InstallModBtn.Content = "Reinstall";
+        ModStatus.Text = installed == null ? "Not installed"
+                       : cmp < 0 ? $"You have {installed}, {bundled} is ready to go in"
+                       : cmp > 0 ? $"{installed} installed. It's newer than this app, so there's nothing to do"
+                       : $"{installed} installed, up to date";
+        Dot(ModDot, installed == null ? "Bad" : cmp < 0 ? "Gold" : "Good");
 
         var hook = Installer.ViceHookVersion(Mods);
-        if (hook == null)
+        var hookOk = !Installer.ViceHookNeedsReplacing(hook);  // the same rule the update uses, so "Update" always goes away after it
+        HookStatus.Text = hook == null ? "Not installed. Mods can't run without it" : hookOk ? $"{hook} installed. It runs the mods" : $"{hook} doesn't work with this mod";
+        HookRecBtn.Content = hook == null ? "Install" : hookOk ? "Reinstall" : "Update";
+        Dot(HookDot, hook == null ? "Bad" : hookOk ? "Good" : "Gold");
+
+        var canPlay = Paths.FindLauncher(Mods) != null;
+        _main = installed == null || hook == null ? MainAction.Install : cmp < 0 || !hookOk ? MainAction.Update : canPlay ? MainAction.Play : MainAction.None;
+        HeroTitle.Text = _main switch { MainAction.Install => "Let's set it up", MainAction.Update => "Update ready", _ => "Ready to play" };
+        HeroText.Text = _main switch
         {
-            HookStatus.Text = "Not installed yet.";
-            HookRecBtn.Content = "Install";
-            Dot(HookDot, "Bad");
-        }
-        else
-        {
-            var ok = Installer.ViceHookHasMissions(hook);
-            HookStatus.Text = ok ? $"{hook} installed. All good." : $"{hook} installed, but too old for Mission Replay.";
-            HookRecBtn.Content = ok ? "Reinstall" : "Update";
-            Dot(HookDot, ok ? "Good" : "Gold");
-        }
-        PlayBtn.IsEnabled = Paths.FindLauncher(Mods) != null;
-        var ready = installed != null && hook != null;
-        HeroPillText.Text = ready ? (installed == bundled ? "Ready to play" : "Update ready") : "Setup needed";
-        HeroText.Text = ready ? "Everything's set. Hit Play." : "Install both below, then press Play.";
-        try { var ki = new Ini(IniPath); KeyMenuText.Text = VkName(CurrentVk(ki, "menu")); KeyStudioText.Text = VkName(CurrentVk(ki, "studio")); } catch { }
+            MainAction.Install => "One click puts in Modesty 6 and everything it needs.",
+            MainAction.Update => "Close the game, then update. It takes a second.",
+            MainAction.Play => "Press " + MenuKeyName() + " in game to open the menu.",
+            _ => "Start the game from your launcher. Press " + MenuKeyName() + " in game to open the menu.",
+        };
+        PlayText.Text = _main switch { MainAction.Install => "Install", MainAction.Update => "Update", _ => "Play" };
+        PlayIcon.Text = _main is MainAction.Install or MainAction.Update ? "\uE896" : "\uE768";
+        PlayBtn.IsEnabled = _main != MainAction.None;
+        PlayAnywayBtn.Visibility = _main == MainAction.Update && canPlay ? Visibility.Visible : Visibility.Collapsed;
+        KeyMenuText.Text = MenuKeyName();
     }
+    string MenuKeyName() { try { return VkName(CurrentVk(new Ini(IniPath), "menu")); } catch { return "F4"; } }
+
+    void Main_Click(object sender, RoutedEventArgs e)
+    {
+        if (_main == MainAction.Play) Play_Click(sender, e); else InstallMod_Click(sender, e);
+    }
+    // The picture keeps the card's round corners
+    void Hero_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        ((FrameworkElement)sender).Clip = new RectangleGeometry(new Rect(e.NewSize), 14, 14);
 
     // ---------------------------------------------------------------- Modesty 6
     void InstallMod_Click(object sender, RoutedEventArgs e)
@@ -172,10 +189,10 @@ public partial class MainWindow : Window
             if (Installer.ViceHookNeedsReplacing(hook))
             {
                 Installer.InstallBundledViceHook(Mods);
-                Status(hook == null ? $"Modesty 6 v{Installer.ModVersionBundled} and ViceHook {Installer.BundledViceHook} installed"
-                                    : $"Modesty 6 v{Installer.ModVersionBundled} installed, ViceHook {hook} updated to {Installer.BundledViceHook} (old one in mods\\_backup)");
+                Status(hook == null ? $"Modesty 6 {Installer.ModVersionBundled} and ViceHook {Installer.BundledViceHook} installed"
+                                    : $"Modesty 6 {Installer.ModVersionBundled} installed, ViceHook {hook} updated to {Installer.BundledViceHook} (old one in mods\\_backup)");
             }
-            else Status($"Modesty 6 v{Installer.ModVersionBundled} installed (ViceHook {hook} kept)");
+            else Status($"Modesty 6 {Installer.ModVersionBundled} installed (ViceHook {hook} kept)");
         }
         catch (Exception ex) { Warn("Couldn't install: " + ex.Message); }
         RefreshAll();
@@ -227,9 +244,6 @@ public partial class MainWindow : Window
         if (!NeedFolder()) return;
         var l = Paths.FindLauncher(Mods);
         if (l == null) { Warn("Couldn't find your layer's launcher next to the mods folder."); return; }
-        if (Installer.ModVersionInstalled(Mods) is { } v && v != Installer.ModVersionBundled &&
-            Ask($"Modesty 6 v{v} is installed but this Manager has v{Installer.ModVersionBundled}. Update it before playing?"))
-            InstallMod_Click(sender, e);
         Process.Start(new ProcessStartInfo(l) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(l) });
         Status("Starting the game…");
     }
@@ -245,6 +259,7 @@ public partial class MainWindow : Window
         SetOn.IsChecked = i.GetBool("modesty.on", true);
         SetAuto.IsChecked = i.GetBool("modesty.auto", true);
         SetPlayer.IsChecked = i.GetBool("modesty.player", true);
+        SetMix.IsChecked = i.GetBool("modesty.mixall", false);
         SetSeg(SetRange, i.GetInt("modesty.range", 1));
         SetSeg(SetSide, i.GetInt("menu.side", 0));
         SetAutoTp.IsChecked = i.GetBool("tp.auto", false);
@@ -261,6 +276,7 @@ public partial class MainWindow : Window
         i.Set("modesty.on", SetOn.IsChecked == true);
         i.Set("modesty.auto", SetAuto.IsChecked == true);
         i.Set("modesty.player", SetPlayer.IsChecked == true);
+        i.Set("modesty.mixall", SetMix.IsChecked == true);
         i.Set("modesty.range", GetSeg(SetRange));
         i.Set("menu.side", GetSeg(SetSide));
         i.Set("tp.auto", SetAutoTp.IsChecked == true);
@@ -271,8 +287,8 @@ public partial class MainWindow : Window
         Status(Installer.GameRunning() ? "Saved (restart the game to be sure it uses them)" : "Saved");
     }
     // ---------------------------------------------------------------- keybinds (any key: written as "<name>.vk")
-    static readonly string[] OpenNames = { "F6", "F4", "F7", "F8", "F9", "F10", "F11" };
-    static readonly int[] OpenVk = { 0x75, 0x73, 0x76, 0x77, 0x78, 0x79, 0x7A };
+    // the in-game menu's own list, same order (F4, F2, F3, F11, Home, End, Num *)
+    static readonly int[] OpenVk = { 0x73, 0x71, 0x72, 0x7A, 0x24, 0x23, 0x6A };
     static readonly int[] PowerVk = { 'X', 'Z', 'G', 'B', 0x14, 'J', 'K', 'L', 'N', 0x05, 0x06, 0 };
     static readonly (string ini, string label)[] Binds =
     {
@@ -298,8 +314,8 @@ public partial class MainWindow : Window
     int CurrentVk(Ini i, string ini)
     {
         if (int.TryParse(i.Get(ini + ".vk"), out var v) && v > 0) return v;
-        if (ini == "menu") return OpenVk[Math.Clamp(i.GetInt("menu.key", 0), 0, 6)];
-        if (ini == "studio") return 0x78;
+        if (ini == "menu") return OpenVk[Math.Clamp(i.GetInt("menu.openkey", 0), 0, 6)];
+        if (ini == "studio") return 0;
         return PowerVk[Math.Clamp(i.GetInt(ini, 11), 0, PowerVk.Length - 1)];
     }
     void LoadKeys(Ini i) =>
@@ -310,7 +326,7 @@ public partial class MainWindow : Window
         if (!NeedFolder() || ((FrameworkElement)sender).Tag is not KeyBind b) return;
         _binding = b;
         ((Button)sender).Content = "Press a key…";
-        Status("Press any key or mouse button for " + b.Label + " (Esc cancels, Backspace = default)");
+        Status("Press any key or mouse button for " + b.Label + " (Esc cancels, Backspace clears it)");
         PreviewKeyDown -= OnBindKey; PreviewMouseDown -= OnBindMouse;
         PreviewKeyDown += OnBindKey;
         Dispatcher.BeginInvoke(() => PreviewMouseDown += OnBindMouse, System.Windows.Threading.DispatcherPriority.Background);
@@ -334,7 +350,13 @@ public partial class MainWindow : Window
         var key = e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key;
         if (key == System.Windows.Input.Key.Escape) { FinishBind(0, false); return; }
         if (key == System.Windows.Input.Key.Back) { FinishBind(0, true); return; }
-        FinishBind(System.Windows.Input.KeyInterop.VirtualKeyFromKey(key), false);
+        var vk = System.Windows.Input.KeyInterop.VirtualKeyFromKey(key);
+        if (vk is >= 0x74 and <= 0x79)  // F6, for one, unlocks the mouse cursor in the game
+        {
+            Status("F5 to F10 belong to VODKA itself. Pick another key.");
+            return;
+        }
+        FinishBind(vk, false);
     }
     void OnBindMouse(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
@@ -354,7 +376,7 @@ public partial class MainWindow : Window
     {
         if (!NeedFolder() || !Ask("Reset every setting to its default? Saved outfits stay.")) return;
         var i = new Ini(IniPath);
-        foreach (var k in new[] { "modesty.on", "modesty.auto", "modesty.player", "modesty.range", "menu.key", "menu.side", "tp.auto", "player.god", "player.neverwanted", "menu.hud",
+        foreach (var k in new[] { "modesty.on", "modesty.auto", "modesty.player", "modesty.range", "menu.openkey", "menu.side", "tp.auto", "player.god", "player.neverwanted", "menu.hud",
                                   "menu.vk", "studio.vk", "keys.fly.vk", "keys.push.vk", "keys.wave.vk", "keys.bolt.vk", "keys.time.vk", "keys.boost.vk" })
             i.Remove(k);
         i.Save();
@@ -549,7 +571,7 @@ public partial class MainWindow : Window
             var n = int.Parse(slot[4..]) + 1;
             LoadSaves(); ReplayRefresh();
             Status($"Ready: {what} in Slot {n}");
-            MessageBox.Show(this, $"Ready!\n\n1. Start the game, Load Game, pick Slot {n} (the newest).\n2. Go to the mission marker on the map for {what}.\n3. When you're done: close the game, open the Manager, press Back to my game, then load your normal save.", "Mission Replay");
+            Dialog.Show(this, $"Ready!\n\n1. Start the game, Load Game, pick Slot {n} (the newest).\n2. Go to the mission marker on the map for {what}.\n3. When you're done: close the game, open the Manager, press Back to my game, then load your normal save.", "Got it");
         }
         catch (Exception ex) { Warn("Couldn't set up that replay: " + ex.Message); Status("Nothing was changed"); }
         finally { _busy = false; Progress.IsIndeterminate = false; Progress.Visibility = Visibility.Collapsed; }
@@ -564,33 +586,53 @@ public partial class MainWindow : Window
     }
 
     // ---------------------------------------------------------------- Updates
-    async Task CheckUpdates(bool loud)
+    // The app carries the mod, so there's one version and one button: the app fetches its new self, opens again and puts the mod in.
+    bool _checking;
+    void UpdateState(string text, string dot, string button, bool enabled = true)
     {
-        Status("Checking for updates…");
-        _update = await Updater.CheckAsync();
-        if (_update != null)
+        UpdateText.Text = text; Dot(UpdateDot, dot); UpdateBtn.Content = button; UpdateBtn.IsEnabled = enabled;
+        UpdateBtn.Style = (Style)FindResource(_update != null ? "Primary" : typeof(Button));
+    }
+    async Task CheckUpdates()
+    {
+        if (_checking) return;
+        _checking = true;
+        UpdateState("Checking…", "Dim", "Check now", false);
+        var (state, rel) = await Updater.CheckAsync();
+        _update = state == UpdateResult.Newer ? rel : null;
+        _checking = false;
+        switch (state)
         {
-            UpdateText.Text = $"Modesty 6 {_update.Tag} is out (you have v{Installer.ModVersionBundled}).";
-            UpdateBar.Visibility = Visibility.Visible;
-            UpdateBar.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(300)));
-            Status("Update available");
-        }
-        else
-        {
-            Status(loud ? "You have the latest version" : "Ready");
-            if (loud) MessageBox.Show(this, $"You have the latest version (v{Installer.ModVersionBundled}).", "Modesty 6 Manager");
+            case UpdateResult.Newer: UpdateState($"{rel.Tag.TrimStart('v')} is out. You have {Installer.ModVersionBundled}", "Gold", "Get it"); break;
+            case UpdateResult.Latest: UpdateState($"You have the latest version, {Installer.ModVersionBundled}", "Good", "Check now"); break;
+            default: UpdateState("Couldn't reach GitHub. Check your internet and try again", "Bad", "Try again"); break;
         }
     }
-    async void CheckUpdates_Click(object sender, RoutedEventArgs e) => await CheckUpdates(true);
-    async void UpdateNow_Click(object sender, RoutedEventArgs e)
+    async void Update_Click(object sender, RoutedEventArgs e)
     {
-        if (_update == null) return;
+        if (_update == null) { await CheckUpdates(); return; }
+        if (Installer.GameRunning()) { Warn("Close the game first. The update replaces the mod's files."); return; }
+        var rel = _update;
         try
         {
-            Status("Downloading the update…");
-            await Updater.ApplyAsync(_update, ShowProgress());
+            UpdateState($"Downloading {rel.Tag.TrimStart('v')}…", "Gold", "Get it", false);
+            await Updater.ApplyAsync(rel, ShowProgress());
         }
-        catch (Exception ex) { Warn("Update failed: " + ex.Message); HideProgress(); }
+        catch (Exception ex)
+        {
+            HideProgress();
+            UpdateState("The download didn't finish: " + ex.Message, "Bad", "Try again");
+        }
+    }
+    /// After the app updated itself: the mod in the game's folder is brought up to the same version, with no second click.
+    void FinishUpdate()
+    {
+        if (Mods == null || !_cfg.AutoUpdate) return;
+        var installed = Installer.ModVersionInstalled(Mods);
+        if (installed == null || CompareMod(installed) >= 0 || Installer.GameRunning() || Installer.FilesInUse(Mods)) return;
+        try { Installer.InstallMod(Mods); Status($"Modesty 6 updated from {installed} to {Installer.ModVersionBundled}"); }
+        catch (Exception ex) { Status("Couldn't update the mod by itself: " + ex.Message); }
+        RefreshAll();
     }
     void AutoUpdate_Click(object sender, RoutedEventArgs e) { _cfg.AutoUpdate = AutoUpdate.IsChecked == true; SaveCfg(); }
     void GitHub_Click(object sender, RoutedEventArgs e) => Open($"https://github.com/{Updater.Repo}");

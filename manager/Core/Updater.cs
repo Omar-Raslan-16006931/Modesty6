@@ -7,6 +7,8 @@ namespace Modesty6Manager.Core;
 /// Self-update from this project's GitHub Releases.
 /// Windows lets a running .exe be renamed: it becomes .old, the new one takes its place, the app restarts,
 /// and the .old one is deleted on the next start.
+public enum UpdateResult { Unknown, Latest, Newer }
+
 public static class Updater
 {
     public const string AssetName = "Modesty6Manager.exe";
@@ -52,14 +54,15 @@ public static class Updater
         catch { }
     }
 
-    /// The newer release, or null when up to date, offline or not set up.
-    public static async Task<Release> CheckAsync()
+    /// Newer (with the release), Latest, or Unknown when GitHub can't be asked: never "up to date" on a failed check.
+    public static async Task<(UpdateResult, Release)> CheckAsync()
     {
-        if (string.IsNullOrEmpty(Repo) || !Repo.Contains('/')) return null;
-        var rel = await GitHub.ReleaseAsync(Repo);
-        if (rel == null) return null;
-        if (GitHub.ParseTag(rel.Tag) <= Current) return null;
-        return rel.Assets.Any(a => a.Name.Equals(AssetName, StringComparison.OrdinalIgnoreCase)) ? rel : null;
+        if (string.IsNullOrEmpty(Repo) || !Repo.Contains('/')) return (UpdateResult.Unknown, null);
+        var rel = await GitHub.ReleaseAsync(Repo) ?? await GitHub.LatestByPageAsync(Repo, AssetName);
+        if (rel == null) return (UpdateResult.Unknown, null);
+        if (GitHub.ParseTag(rel.Tag) <= Current) return (UpdateResult.Latest, null);
+        // a release whose file isn't uploaded yet isn't one to offer
+        return rel.Assets.Any(a => a.Name.Equals(AssetName, StringComparison.OrdinalIgnoreCase)) ? (UpdateResult.Newer, rel) : (UpdateResult.Latest, null);
     }
 
     public static async Task ApplyAsync(Release rel, IProgress<double> pct = null)

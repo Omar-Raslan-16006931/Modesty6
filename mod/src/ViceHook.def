@@ -15,3 +15,5 @@ EXPORTS
     spawnPed
     getGameBase
     nativeExists
+    spawnObject
+    giveWeapon

@@ -18,7 +18,7 @@ public static class Installer
     /// The ViceHook its author tested on VODKA with every check passing (0.26.0 crashed at start under VODKA 0.8.1).
     public const string RecommendedViceHook = "v0.20.0";
 
-    static readonly string[] DataFiles = { "peds.txt", "vehicles.txt", "locations.txt" };
+    static readonly string[] DataFiles = { "peds.txt", "vehicles.txt", "locations.txt", "objects.txt" };
 
     /// True only when the game really has the mod files open (a launcher or a leftover process doesn't count).
     public static bool FilesInUse(string mods)
@@ -49,6 +49,19 @@ public static class Installer
     {
         var asi = Path.Combine(mods, "Modesty6.asi");
         if (!File.Exists(asi)) return null;
+        // The mod says which version it is itself, so one copied in by hand is read right too. Before 6.17 there's only version.txt.
+        try
+        {
+            var data = File.ReadAllBytes(asi);
+            var at = data.AsSpan().IndexOf("M6_VERSION_TAG="u8);
+            if (at >= 0)
+            {
+                var from = at + 15;
+                var n = data.AsSpan(from, Math.Min(24, data.Length - from)).IndexOf((byte)';');
+                if (n > 0) return System.Text.Encoding.ASCII.GetString(data, from, n);
+            }
+        }
+        catch { }
         var v = Path.Combine(mods, "Modesty6", "version.txt");
         return File.Exists(v) ? File.ReadAllText(v).Trim() : "unknown";
     }

@@ -1,198 +1,189 @@
 <Window x:Class="Modesty6Manager.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Modesty 6 Manager" Width="900" Height="620" MinWidth="780" MinHeight="540"
+        Title="Modesty 6" Width="1060" Height="720" MinWidth="920" MinHeight="600"
         Background="{StaticResource Bg}" WindowStartupLocation="CenterScreen" Icon="app.ico"
-        WindowStyle="None" ResizeMode="CanResize">
+        WindowStyle="None" ResizeMode="CanResize" UseLayoutRounding="True" Foreground="{StaticResource Text}" FontFamily="Segoe UI" FontSize="14" TextOptions.TextFormattingMode="Ideal">
   <WindowChrome.WindowChrome>
     <WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
   </WindowChrome.WindowChrome>
   <Grid>
-    <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="190"/>
-      <ColumnDefinition Width="*"/>
-    </Grid.ColumnDefinitions>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="208"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 
-    <!-- Sidebar -->
-    <Border Background="{StaticResource Side}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+    <!-- Navigation -->
+    <Border Background="{StaticResource Side}">
       <DockPanel LastChildFill="False">
-        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,18">
-          <Border Height="5" Background="{StaticResource Sunset}"/>
-          <TextBlock Text="MODESTY 6" FontSize="24" FontWeight="Bold" Margin="20,18,0,0" Foreground="{StaticResource Sunset}"/>
-          <TextBlock x:Name="VersionText" FontSize="11" Foreground="{StaticResource Dim}" Margin="21,0,0,0"/>
+        <StackPanel DockPanel.Dock="Top" Margin="22,26,0,26">
+          <TextBlock Style="{StaticResource Display}" Text="MODESTY 6" FontSize="25"/>
+          <TextBlock x:Name="VersionText" FontSize="12" Foreground="{StaticResource Dim}" Margin="1,3,0,0"/>
         </StackPanel>
-        <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Content="Home" IsChecked="True" Checked="Nav_Checked" Tag="Home"/>
-        <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Content="Settings" Checked="Nav_Checked" Tag="Settings"/>
-        <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Content="Outfits" Checked="Nav_Checked" Tag="Outfits"/>
-        <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Content="Mods" Checked="Nav_Checked" Tag="Mods"/>
-        <RadioButton DockPanel.Dock="Top" Style="{StaticResource Nav}" Content="Saves" Checked="Nav_Checked" Tag="Saves"/>
-        <StackPanel DockPanel.Dock="Bottom" Margin="18,0,18,18">
-          <Button Style="{StaticResource Ghost}" Content="⟳  Check for updates" HorizontalAlignment="Stretch" Margin="0,0,0,10" Click="CheckUpdates_Click"/>
-          <Button x:Name="PlayBtn" Style="{StaticResource Primary}" Content="▶  PLAY" FontSize="16" Padding="0,13" Margin="0" Click="Play_Click">
-            <Button.Effect><DropShadowEffect Color="#D81B60" BlurRadius="22" ShadowDepth="0" Opacity="0.55"/></Button.Effect>
-          </Button>
+        <StackPanel DockPanel.Dock="Top">
+          <RadioButton Style="{StaticResource Nav}" IsChecked="True" Checked="Nav_Checked" Tag="Home" AutomationProperties.Name="Home">
+            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Ico}" Text="&#xE80F;" Width="30"/><TextBlock Text="Home" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="14"/></StackPanel>
+          </RadioButton>
+          <RadioButton Style="{StaticResource Nav}"  Checked="Nav_Checked" Tag="Settings" AutomationProperties.Name="Settings">
+            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Ico}" Text="&#xE713;" Width="30"/><TextBlock Text="Settings" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="14"/></StackPanel>
+          </RadioButton>
+          <RadioButton Style="{StaticResource Nav}"  Checked="Nav_Checked" Tag="Outfits" AutomationProperties.Name="Outfits">
+            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Ico}" Text="&#xE8D4;" Width="30"/><TextBlock Text="Outfits" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="14"/></StackPanel>
+          </RadioButton>
+          <RadioButton Style="{StaticResource Nav}"  Checked="Nav_Checked" Tag="Mods" AutomationProperties.Name="Mods">
+            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Ico}" Text="&#xE74C;" Width="30"/><TextBlock Text="Mods" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="14"/></StackPanel>
+          </RadioButton>
+          <RadioButton Style="{StaticResource Nav}"  Checked="Nav_Checked" Tag="Saves" AutomationProperties.Name="Missions and saves">
+            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Ico}" Text="&#xE74E;" Width="30"/><TextBlock Text="Missions and saves" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" FontSize="14"/></StackPanel>
+          </RadioButton>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Bottom" Margin="22,0,18,22">
+          <TextBlock Text="Open the menu in game" Foreground="{StaticResource Dim}" FontSize="12"/>
+          <Border HorizontalAlignment="Left" CornerRadius="6" Background="{StaticResource CardHi}" BorderBrush="{StaticResource Line}" BorderThickness="1,1,1,3" Padding="12,5" Margin="0,8,0,0">
+            <TextBlock x:Name="KeyMenuText" Text="F4" FontWeight="SemiBold" FontSize="14"/>
+          </Border>
         </StackPanel>
       </DockPanel>
     </Border>
 
     <Grid Grid.Column="1">
-      <Grid.RowDefinitions>
-        <RowDefinition Height="Auto"/>
-        <RowDefinition Height="*"/>
-        <RowDefinition Height="Auto"/>
-      </Grid.RowDefinitions>
-
-      <!-- Caption buttons (the window has no system frame) -->
-      <StackPanel HorizontalAlignment="Right" VerticalAlignment="Top" Orientation="Horizontal" Panel.ZIndex="5" Margin="0,4,6,0" WindowChrome.IsHitTestVisibleInChrome="True">
-        <Button Style="{StaticResource Caption}" Content="—" Click="Min_Click"/>
-        <Button Style="{StaticResource Caption}" Content="✕" Click="Close_Click"/>
+      <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <StackPanel HorizontalAlignment="Right" VerticalAlignment="Top" Orientation="Horizontal" Panel.ZIndex="5" Margin="0,3,4,0" WindowChrome.IsHitTestVisibleInChrome="True">
+        <Button Style="{StaticResource Caption}" Content="&#xE921;" Click="Min_Click" AutomationProperties.Name="Minimize"/>
+        <Button Style="{StaticResource Caption}" Content="&#xE8BB;" Click="Close_Click" AutomationProperties.Name="Close"/>
       </StackPanel>
 
-      <!-- Update banner -->
-      <Border x:Name="UpdateBar" Margin="0,40,0,0" Background="{StaticResource Sunset}" Padding="18,10" Visibility="Collapsed">
-        <DockPanel>
-          <Button DockPanel.Dock="Right" Content="Update now" Background="#33000000" Margin="0" Click="UpdateNow_Click"/>
-          <TextBlock x:Name="UpdateText" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="White"/>
-        </DockPanel>
-      </Border>
-
-      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="30,44,30,10">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,36,0,0" Padding="28,8,28,16" Focusable="False">
         <Grid x:Name="Pages">
           <Grid.RenderTransform><TranslateTransform x:Name="PagesShift"/></Grid.RenderTransform>
+
           <!-- HOME -->
           <StackPanel x:Name="PageHome">
-            <Border CornerRadius="16" Padding="24,22" Margin="0,0,0,16" Background="{StaticResource Sunset}">
+            <Border CornerRadius="14" Height="296" Margin="0,0,0,18">
+              <Border.Background><SolidColorBrush Color="#1C1F4E"/></Border.Background>
               <Grid>
-                <StackPanel>
-                  <TextBlock Text="Welcome back" Foreground="#F0FFFFFF" FontSize="13"/>
-                  <TextBlock Text="Modesty 6" Foreground="White" FontSize="30" FontWeight="Bold"/>
-                  <TextBlock x:Name="HeroText" Text="Install both, then press Play." Foreground="White" FontSize="13.5" Margin="0,2,0,0"/>
-                </StackPanel>
-                <Border x:Name="HeroPill" HorizontalAlignment="Right" VerticalAlignment="Top" CornerRadius="12" Padding="12,5" Background="#33000000">
-                  <TextBlock x:Name="HeroPillText" Text="Setup needed" Foreground="White" FontWeight="SemiBold" FontSize="12"/>
+                <Border CornerRadius="14" ClipToBounds="True" SizeChanged="Hero_SizeChanged">
+                  <Viewbox Stretch="UniformToFill" VerticalAlignment="Bottom">
+                    <Canvas Width="1000" Height="300" ClipToBounds="True">
+                      <Rectangle Width="1000" Height="216"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#1C1F4E" Offset="0"/><GradientStop Color="#6A2C70" Offset="0.38"/><GradientStop Color="#E0506A" Offset="0.74"/><GradientStop Color="#FF9A5A" Offset="1"/>
+                      </LinearGradientBrush></Rectangle.Fill></Rectangle>
+                      <Ellipse Canvas.Left="405" Canvas.Top="66" Width="190" Height="190"><Ellipse.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#FFE08A" Offset="0"/><GradientStop Color="#FF7A59" Offset="0.8"/></LinearGradientBrush></Ellipse.Fill></Ellipse>
+                      <Canvas Width="1000" Height="300"><Canvas.Clip><EllipseGeometry Center="500,161" RadiusX="96" RadiusY="96"/></Canvas.Clip><Rectangle Canvas.Left="360" Canvas.Top="150" Width="280" Height="3" Fill="#F0675A"/><Rectangle Canvas.Left="360" Canvas.Top="164" Width="280" Height="4" Fill="#E95A5C"/><Rectangle Canvas.Left="360" Canvas.Top="178" Width="280" Height="5" Fill="#E04F60"/><Rectangle Canvas.Left="360" Canvas.Top="193" Width="280" Height="6" Fill="#D44566"/></Canvas>
+                      <Path Fill="#241B45" Data="M0,214 V167 H36 V214 Z M13,167 V153 H23 V167 Z M40,214 V179 H79 V214 Z M82,214 V158 H109 V214 Z M91,158 V144 H100 V158 Z M114,214 V139 H146 V214 Z M125,139 V125 H135 V139 Z M146,214 V121 H175 V214 Z M156,121 V107 H165 V121 Z M177,214 V178 H218 V214 Z M218,214 V141 H258 V214 Z M232,141 V127 H244 V141 Z M260,214 V186 H295 V214 Z M299,214 V180 H345 V214 Z M348,214 V162 H375 V214 Z M357,162 V148 H366 V162 Z M375,214 V160 H403 V214 Z M406,214 V198 H441 V214 Z M442,214 V177 H471 V214 Z M471,214 V184 H503 V214 Z M503,214 V192 H551 V214 Z M555,214 V184 H605 V214 Z M607,214 V200 H656 V214 Z M656,214 V151 H707 V214 Z M674,151 V137 H689 V151 Z M712,214 V175 H748 V214 Z M751,214 V168 H802 V214 Z M803,214 V122 H838 V214 Z M815,122 V108 H826 V122 Z M843,214 V179 H872 V214 Z M872,214 V179 H926 V214 Z M930,214 V151 H962 V214 Z M941,151 V137 H951 V151 Z M962,214 V148 H994 V214 Z M998,214 V143 H1036 V214 Z M1011,143 V129 H1023 V143 Z"/>
+                      <Path Fill="#FFC857" Opacity="0.75" Data="M6,175 h4 v5 h-4 Z M24,175 h4 v5 h-4 Z M24,186 h4 v5 h-4 Z M6,197 h4 v5 h-4 Z M55,187 h4 v5 h-4 Z M88,177 h4 v5 h-4 Z M97,177 h4 v5 h-4 Z M88,199 h4 v5 h-4 Z M129,180 h4 v5 h-4 Z M120,191 h4 v5 h-4 Z M161,129 h4 v5 h-4 Z M161,140 h4 v5 h-4 Z M183,186 h4 v5 h-4 Z M224,149 h4 v5 h-4 Z M233,149 h4 v5 h-4 Z M251,149 h4 v5 h-4 Z M251,160 h4 v5 h-4 Z M242,193 h4 v5 h-4 Z M251,193 h4 v5 h-4 Z M266,194 h4 v5 h-4 Z M275,205 h4 v5 h-4 Z M354,170 h4 v5 h-4 Z M363,170 h4 v5 h-4 Z M363,181 h4 v5 h-4 Z M354,192 h4 v5 h-4 Z M363,192 h4 v5 h-4 Z M354,203 h4 v5 h-4 Z M381,168 h4 v5 h-4 Z M381,190 h4 v5 h-4 Z M457,196 h4 v5 h-4 Z M662,159 h4 v5 h-4 Z M680,170 h4 v5 h-4 Z M689,170 h4 v5 h-4 Z M698,181 h4 v5 h-4 Z M698,192 h4 v5 h-4 Z M680,203 h4 v5 h-4 Z M718,205 h4 v5 h-4 Z M727,205 h4 v5 h-4 Z M736,205 h4 v5 h-4 Z M784,176 h4 v5 h-4 Z M757,187 h4 v5 h-4 Z M784,187 h4 v5 h-4 Z M757,198 h4 v5 h-4 Z M775,198 h4 v5 h-4 Z M793,198 h4 v5 h-4 Z M809,141 h4 v5 h-4 Z M827,174 h4 v5 h-4 Z M818,185 h4 v5 h-4 Z M827,185 h4 v5 h-4 Z M818,196 h4 v5 h-4 Z M945,192 h4 v5 h-4 Z M954,192 h4 v5 h-4 Z M945,203 h4 v5 h-4 Z M977,156 h4 v5 h-4 Z M977,167 h4 v5 h-4 Z M977,178 h4 v5 h-4 Z M977,200 h4 v5 h-4 Z M1013,151 h4 v5 h-4 Z M1013,184 h4 v5 h-4 Z M1022,195 h4 v5 h-4 Z"/>
+                      <Rectangle Canvas.Top="214" Width="1000" Height="90"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#4A2358" Offset="0"/><GradientStop Color="#0E1430" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+                      <Rectangle Canvas.Left="405" Canvas.Top="222" Width="190" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="#FFC857" Opacity="0.75"/><Rectangle Canvas.Left="425" Canvas.Top="231" Width="150" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="#FFC857" Opacity="0.6"/><Rectangle Canvas.Left="412" Canvas.Top="241" Width="176" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="#FFC857" Opacity="0.45"/><Rectangle Canvas.Left="445" Canvas.Top="252" Width="110" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="#FFC857" Opacity="0.35"/><Rectangle Canvas.Left="430" Canvas.Top="264" Width="140" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="#FFC857" Opacity="0.22"/><Rectangle Canvas.Left="460" Canvas.Top="277" Width="80" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="#FFC857" Opacity="0.15"/>
+                      <Canvas Canvas.Left="-165"><Path Fill="#0A0E1F" Data="M899,306 C894,220 879,154 868,116 L874,116 C887,154 906,220 911.25,306 Z M871,116 Q826,95 789,134 Q824,113 871,121 Z M871,116 Q834,72 803,113 Q829,88 871,121 Z M871,116 Q848,53 829,97 Q841,66 871,121 Z M871,116 Q878,58 884,101 Q886,68 871,121 Z M871,116 Q894,60 912,103 Q901,73 871,121 Z M871,116 Q921,73 962,114 Q925,90 871,121 Z M871,116 Q926,99 971,137 Q927,118 871,121 Z M871,116 Q922,117 964,153 Q921,135 871,121 Z M871,116 Q822,86 782,126 Q819,104 871,121 Z"/>
+                      <Path Fill="#0A0E1F" Data="M957,306 C961,247 973,200 982,174 L986,174 C979,200 970,247 966.75,306 Z M984,174 Q946,155 914,185 Q944,169 984,178 Z M984,174 Q953,135 928,167 Q949,147 984,178 Z M984,174 Q972,122 961,156 Q966,131 984,178 Z M984,174 Q987,130 990,162 Q993,136 984,178 Z M984,174 Q1008,126 1027,159 Q1013,136 984,178 Z M984,174 Q1019,140 1049,171 Q1023,152 984,178 Z M984,174 Q1021,160 1052,189 Q1022,174 984,178 Z M984,174 Q1021,177 1052,205 Q1020,191 984,178 Z M984,174 Q952,158 926,187 Q951,172 984,178 Z"/></Canvas>
+                    </Canvas>
+                  </Viewbox>
                 </Border>
+                <Border CornerRadius="14"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                  <GradientStop Color="#D90A0E1F" Offset="0"/><GradientStop Color="#000A0E1F" Offset="0.62"/></LinearGradientBrush></Border.Background></Border>
+                <Grid Margin="30,28,30,28">
+                  <StackPanel VerticalAlignment="Top" HorizontalAlignment="Left" MaxWidth="430">
+                    <TextBlock x:Name="HeroTitle" Style="{StaticResource Display}" Text="Ready to play" FontSize="42" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="HeroText" Text="…" FontSize="15" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="#E3E8F8" LineHeight="22"/>
+                  </StackPanel>
+                  <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Left" Orientation="Horizontal">
+                    <Button x:Name="PlayBtn" Style="{StaticResource Big}" Click="Main_Click" AutomationProperties.Name="Play">
+                      <StackPanel Orientation="Horizontal"><TextBlock x:Name="PlayIcon" Style="{StaticResource Ico}" Foreground="#1A1026" Text="&#xE768;" FontSize="16" Margin="0,0,12,0"/><TextBlock x:Name="PlayText" Text="Play" Foreground="#1A1026" FontSize="17" FontWeight="SemiBold"/></StackPanel>
+                    </Button>
+                    <Button x:Name="PlayAnywayBtn" Content="Play without it" Style="{StaticResource Ghost}" Foreground="White" Margin="12,0,0,0" Visibility="Collapsed" Click="Play_Click"/>
+                  </StackPanel>
+                </Grid>
               </Grid>
             </Border>
 
-            <!-- Step 1 -->
-            <Border Style="{StaticResource CardBox}">
-              <DockPanel>
-                <Button x:Name="InstallModBtn" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Install" MinWidth="120" Margin="0" Click="InstallMod_Click" VerticalAlignment="Center"/>
-                <Ellipse x:Name="ModDot" DockPanel.Dock="Left" Width="12" Height="12" Margin="2,0,16,0" Fill="{StaticResource Dim}" VerticalAlignment="Center"/>
-                <StackPanel>
-                  <TextBlock Style="{StaticResource CardTitle}" Text="1.  Modesty 6"/>
-                  <TextBlock x:Name="ModStatus" Style="{StaticResource Sub}" Margin="0,3,0,0" Text="…"/>
-                </StackPanel>
-              </DockPanel>
-            </Border>
-
-            <!-- Step 2 -->
-            <Border Style="{StaticResource CardBox}">
-              <DockPanel>
-                <Button x:Name="HookRecBtn" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Install" MinWidth="120" Margin="0" Click="HookRec_Click" VerticalAlignment="Center"/>
-                <Ellipse x:Name="HookDot" DockPanel.Dock="Left" Width="12" Height="12" Margin="0,0,14,0" Fill="{StaticResource Dim}" VerticalAlignment="Center"/>
-                <StackPanel>
-                  <TextBlock Style="{StaticResource CardTitle}" Text="2.  ViceHook (needed to run mods)"/>
-                  <TextBlock x:Name="HookStatus" Style="{StaticResource Sub}" Margin="0,3,0,0" Text="…"/>
-                </StackPanel>
-              </DockPanel>
-            </Border>
-
-            <!-- Keys -->
-            <Border Style="{StaticResource CardBox}">
+            <Border Style="{StaticResource CardBox}" Padding="0">
               <StackPanel>
-                <TextBlock Style="{StaticResource CardTitle}" Text="In game" Margin="0,0,0,8"/>
-                <Grid>
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="110"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                  <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
-                  <TextBlock x:Name="KeyMenuText" Text="F6" FontWeight="Bold" Foreground="{StaticResource Gold}" Margin="0,3"/>
-                  <TextBlock Grid.Column="1" Style="{StaticResource Sub}" Text="opens the mod menu" Margin="0,3"/>
-                  <TextBlock x:Name="KeyStudioText" Grid.Row="1" Text="F9" FontWeight="Bold" Foreground="{StaticResource Gold}" Margin="0,3"/>
-                  <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource Sub}" Text="Outfit Studio: walk up to an NPC, arrows pick an outfit, Enter saves it" Margin="0,3"/>
-                  <TextBlock Grid.Row="2" Text="Replay" FontWeight="Bold" Foreground="{StaticResource Gold}" Margin="0,3"/>
-                  <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource Sub}" Text="menu → Missions → Mission Replay (your save isn't touched)" Margin="0,3"/>
-                </Grid>
+                <DockPanel Margin="20,14">
+                  <Button x:Name="InstallModBtn" DockPanel.Dock="Right" Content="Install" MinWidth="112" Margin="0" Click="InstallMod_Click" VerticalAlignment="Center"/>
+                  <Ellipse x:Name="ModDot" DockPanel.Dock="Left" Style="{StaticResource Dot}"/>
+                  <StackPanel><TextBlock Style="{StaticResource CardTitle}" Text="Modesty 6"/><TextBlock x:Name="ModStatus" Style="{StaticResource Sub}" Margin="0,2,0,0" Text="…"/></StackPanel>
+                </DockPanel>
+                <Rectangle Style="{StaticResource Rule}"/>
+                <DockPanel Margin="20,14">
+                  <Button x:Name="HookRecBtn" DockPanel.Dock="Right" Content="Install" MinWidth="112" Margin="0" Click="HookRec_Click" VerticalAlignment="Center"/>
+                  <Ellipse x:Name="HookDot" DockPanel.Dock="Left" Style="{StaticResource Dot}"/>
+                  <StackPanel><TextBlock Style="{StaticResource CardTitle}" Text="ViceHook"/><TextBlock x:Name="HookStatus" Style="{StaticResource Sub}" Margin="0,2,0,0" Text="…"/></StackPanel>
+                </DockPanel>
+                <Rectangle Style="{StaticResource Rule}"/>
+                <DockPanel Margin="20,14">
+                  <Button x:Name="UpdateBtn" DockPanel.Dock="Right" Content="Check now" MinWidth="112" Margin="0" Click="Update_Click" VerticalAlignment="Center"/>
+                  <Ellipse x:Name="UpdateDot" DockPanel.Dock="Left" Style="{StaticResource Dot}"/>
+                  <StackPanel><TextBlock Style="{StaticResource CardTitle}" Text="Updates"/><TextBlock x:Name="UpdateText" Style="{StaticResource Sub}" Margin="0,2,0,0" Text="Not checked yet"/></StackPanel>
+                </DockPanel>
               </StackPanel>
             </Border>
 
-            <!-- Folder (small, at the bottom) -->
-            <DockPanel Margin="2,4,0,0">
-              <Button DockPanel.Dock="Right" Content="Change" Padding="10,4" Margin="0" Click="Browse_Click"/>
-              <TextBlock x:Name="FolderText" Style="{StaticResource Sub}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            <DockPanel Margin="4,2,4,0">
+              <Button DockPanel.Dock="Right" Style="{StaticResource Ghost}" Content="Change folder" Margin="0" Click="Browse_Click"/>
+              <TextBlock x:Name="FolderText" Style="{StaticResource Sub}" TextWrapping="NoWrap" FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
             </DockPanel>
           </StackPanel>
 
           <!-- SETTINGS -->
           <StackPanel x:Name="PageSettings" Visibility="Collapsed">
             <TextBlock Style="{StaticResource H1}" Text="Settings"/>
-            <TextBlock Style="{StaticResource Sub}" Margin="0,0,0,18" Text="Changes save right away. Best with the game closed."/>
-            <Border Style="{StaticResource CardBox}">
+            <TextBlock Style="{StaticResource Sub}" Margin="0,0,0,20" Text="Saved right away. The game reads them when it starts."/>
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
               <StackPanel>
-                <TextBlock Style="{StaticResource CardTitle}" Text="Modesty" Margin="0,0,0,6"/>
-                <CheckBox x:Name="SetOn" Style="{StaticResource Switch}" Content="No nudity, no bikinis, no underwear" Click="Setting_Changed"/>
-                <CheckBox x:Name="SetAuto" Style="{StaticResource Switch}" Content="Dress revealing NPCs automatically" Click="Setting_Changed"/>
-                <CheckBox x:Name="SetPlayer" Style="{StaticResource Switch}" Content="Dress Jason &amp; Lucia" Click="Setting_Changed"/>
-                <TextBlock Text="How far around you" Margin="0,12,0,6"/>
-                <WrapPanel x:Name="SetRange">
-                  <RadioButton Style="{StaticResource Seg}" GroupName="range" Content="Near" Click="Setting_Changed"/>
-                  <RadioButton Style="{StaticResource Seg}" GroupName="range" Content="Normal" Click="Setting_Changed"/>
-                  <RadioButton Style="{StaticResource Seg}" GroupName="range" Content="Far" Click="Setting_Changed"/>
-                </WrapPanel>
+                <Border Style="{StaticResource CardBox}"><StackPanel>
+                  <TextBlock Style="{StaticResource CardTitle}" Text="Modesty" Margin="0,0,0,6"/>
+                  <CheckBox x:Name="SetOn" Style="{StaticResource Switch}" Content="Cover swimwear, underwear and nudity" Click="Setting_Changed"/>
+                  <CheckBox x:Name="SetAuto" Style="{StaticResource Switch}" Content="Give each NPC a random outfit" Click="Setting_Changed"/>
+                  <CheckBox x:Name="SetMix" Style="{StaticResource Switch}" Content="Random outfits for everyone" Click="Setting_Changed"/>
+                  <CheckBox x:Name="SetPlayer" Style="{StaticResource Switch}" Content="Keep Jason and Lucia dressed" Click="Setting_Changed"/>
+                  <TextBlock Text="How far around you" Margin="0,12,0,8" Foreground="{StaticResource Dim}"/>
+                  <WrapPanel x:Name="SetRange">
+                    <RadioButton Style="{StaticResource Seg}" GroupName="range" Content="Near" Click="Setting_Changed"/>
+                    <RadioButton Style="{StaticResource Seg}" GroupName="range" Content="Normal" Click="Setting_Changed"/>
+                    <RadioButton Style="{StaticResource Seg}" GroupName="range" Content="Far" Click="Setting_Changed"/>
+                  </WrapPanel>
+                </StackPanel></Border>
+                <Border Style="{StaticResource CardBox}"><StackPanel>
+                  <TextBlock Style="{StaticResource CardTitle}" Text="In game" Margin="0,0,0,6"/>
+                  <CheckBox x:Name="SetAutoTp" Style="{StaticResource Switch}" Content="Teleport to waypoints by itself" Click="Setting_Changed"/>
+                  <CheckBox x:Name="SetGod" Style="{StaticResource Switch}" Content="Invincibility" Click="Setting_Changed"/>
+                  <CheckBox x:Name="SetWanted" Style="{StaticResource Switch}" Content="Never wanted" Click="Setting_Changed"/>
+                  <CheckBox x:Name="SetHud" Style="{StaticResource Switch}" Content="Show active powers on screen" Click="Setting_Changed"/>
+                  <TextBlock Text="Menu side" Margin="0,12,0,8" Foreground="{StaticResource Dim}"/>
+                  <WrapPanel x:Name="SetSide">
+                    <RadioButton Style="{StaticResource Seg}" GroupName="side" Content="Left" Click="Setting_Changed"/>
+                    <RadioButton Style="{StaticResource Seg}" GroupName="side" Content="Right" Click="Setting_Changed"/>
+                  </WrapPanel>
+                </StackPanel></Border>
               </StackPanel>
-            </Border>
-            <Border Style="{StaticResource CardBox}">
-              <StackPanel>
-                <TextBlock Style="{StaticResource CardTitle}" Text="Menu" Margin="0,0,0,6"/>
-                <TextBlock Text="Menu side" Margin="0,4,0,6"/>
-                <WrapPanel x:Name="SetSide">
-                  <RadioButton Style="{StaticResource Seg}" GroupName="side" Content="Left" Click="Setting_Changed"/>
-                  <RadioButton Style="{StaticResource Seg}" GroupName="side" Content="Right" Click="Setting_Changed"/>
-                </WrapPanel>
+              <StackPanel Grid.Column="2">
+                <Border Style="{StaticResource CardBox}"><StackPanel>
+                  <TextBlock Style="{StaticResource CardTitle}" Text="Keys"/>
+                  <TextBlock Style="{StaticResource Sub}" FontSize="12.5" Margin="0,4,0,10" Text="At first only the menu key is on. Click one, then press a key. Esc cancels, Backspace clears it."/>
+                  <ItemsControl x:Name="KeyList"><ItemsControl.ItemTemplate><DataTemplate>
+                    <DockPanel Margin="0,3">
+                      <Button DockPanel.Dock="Right" MinWidth="108" Padding="10,7" Margin="0" Content="{Binding Shown}" Tag="{Binding}" Click="Bind_Click"/>
+                      <TextBlock Text="{Binding Label}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                  </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                </StackPanel></Border>
+                <Border Style="{StaticResource CardBox}"><StackPanel>
+                  <TextBlock Style="{StaticResource CardTitle}" Text="This app" Margin="0,0,0,6"/>
+                  <CheckBox x:Name="AutoUpdate" Style="{StaticResource Switch}" Content="Look for updates when it opens" Click="AutoUpdate_Click"/>
+                  <WrapPanel Margin="0,12,0,0">
+                    <Button Content="Reset settings" Click="ResetSettings_Click"/>
+                    <Button Content="GitHub" Click="GitHub_Click"/>
+                  </WrapPanel>
+                </StackPanel></Border>
               </StackPanel>
-            </Border>
-            <Border Style="{StaticResource CardBox}">
-              <StackPanel>
-                <TextBlock Style="{StaticResource CardTitle}" Text="Keybinds"/>
-                <TextBlock Style="{StaticResource Sub}" Margin="0,3,0,10" Text="Click a key, then press any key or mouse button. Esc cancels, Backspace puts the default back."/>
-                <ItemsControl x:Name="KeyList">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                      <DockPanel Margin="0,4">
-                        <Button DockPanel.Dock="Right" MinWidth="130" Margin="0" Content="{Binding Shown}" Tag="{Binding}" Click="Bind_Click"/>
-                        <TextBlock Text="{Binding Label}" VerticalAlignment="Center"/>
-                      </DockPanel>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </StackPanel>
-            </Border>
-            <Border Style="{StaticResource CardBox}">
-              <StackPanel>
-                <TextBlock Style="{StaticResource CardTitle}" Text="Player" Margin="0,0,0,6"/>
-                <CheckBox x:Name="SetAutoTp" Style="{StaticResource Switch}" Content="Teleport to waypoint automatically" Click="Setting_Changed"/>
-                <CheckBox x:Name="SetGod" Style="{StaticResource Switch}" Content="Invincibility" Click="Setting_Changed"/>
-                <CheckBox x:Name="SetWanted" Style="{StaticResource Switch}" Content="Never wanted" Click="Setting_Changed"/>
-                <CheckBox x:Name="SetHud" Style="{StaticResource Switch}" Content="Show the powers list on screen" Click="Setting_Changed"/>
-              </StackPanel>
-            </Border>
-            <Border Style="{StaticResource CardBox}">
-              <StackPanel>
-                <TextBlock Style="{StaticResource CardTitle}" Text="This app" Margin="0,0,0,6"/>
-                <CheckBox x:Name="AutoUpdate" Style="{StaticResource Switch}" Content="Check for updates when it opens" Click="AutoUpdate_Click"/>
-                <WrapPanel Margin="0,10,0,0">
-                  <Button Content="Check for updates" Click="CheckUpdates_Click"/>
-                  <Button Content="Reset settings" Click="ResetSettings_Click"/>
-                  <Button Content="GitHub" Click="GitHub_Click"/>
-                </WrapPanel>
-              </StackPanel>
-            </Border>
+            </Grid>
           </StackPanel>
 
           <!-- OUTFITS -->
           <StackPanel x:Name="PageOutfits" Visibility="Collapsed">
             <TextBlock Style="{StaticResource H1}" Text="Outfits"/>
-            <TextBlock Style="{StaticResource Sub}" Margin="0,0,0,18" Text="Outfits you saved in game with F9. Click one and remove it to go back to auto."/>
-            <TextBlock x:Name="OutfitEmpty" Style="{StaticResource Sub}" Text="Nothing saved yet. In game, walk up to an NPC and press F9." Visibility="Collapsed" Margin="0,0,0,12"/>
+            <TextBlock Style="{StaticResource Sub}" Margin="0,0,0,18" Text="Outfits you picked yourself in the Outfit Studio. Remove one and that NPC type goes back to random."/>
+            <TextBlock x:Name="OutfitEmpty" Style="{StaticResource Sub}" Text="None yet. In game: menu, Modesty, Outfit Studio, next to an NPC." Visibility="Collapsed" Margin="0,0,0,12"/>
             <ItemsControl x:Name="OutfitList">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
@@ -249,7 +240,7 @@
 
           <!-- SAVES -->
           <StackPanel x:Name="PageSaves" Visibility="Collapsed">
-            <TextBlock Style="{StaticResource H1}" Text="Saves"/>
+            <TextBlock Style="{StaticResource H1}" Text="Missions and saves"/>
             <TextBlock Style="{StaticResource Sub}" Margin="0,0,0,16" TextWrapping="Wrap" Text="Mission Replay: pick any mission and you get a save right before it. When you're done, press Back to my game. Close the game first."/>
 
             <Border x:Name="StoryPanel" Style="{StaticResource CardBox}" Margin="0,0,0,18" >
@@ -327,12 +318,10 @@
         </Grid>
       </ScrollViewer>
 
-      <!-- Status bar -->
-      <Border Grid.Row="2" Background="{StaticResource Side}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="18,8">
+      <Border Grid.Row="1" Background="{StaticResource Side}" Padding="28,9">
         <DockPanel>
-          <ProgressBar x:Name="Progress" DockPanel.Dock="Right" Width="160" Height="6" Minimum="0" Maximum="1" Visibility="Collapsed"
-                       Foreground="{StaticResource Accent}" Background="{StaticResource Line}" BorderThickness="0"/>
-          <TextBlock x:Name="StatusText" Style="{StaticResource Sub}" Text="Ready"/>
+          <ProgressBar x:Name="Progress" DockPanel.Dock="Right" Width="200" Height="6" Minimum="0" Maximum="1" Visibility="Collapsed" Foreground="{StaticResource Gold}" Background="{StaticResource Line}" BorderThickness="0"/>
+          <TextBlock x:Name="StatusText" Style="{StaticResource Sub}" FontSize="12.5" Text="Ready" AutomationProperties.LiveSetting="Polite"/>
         </DockPanel>
       </Border>
     </Grid>

@@ -50,6 +50,21 @@ public static class GitHub
         }
     }
 
+    /// The latest release without the API (it allows 60 questions an hour per address): the page's own redirect names the tag.
+    public static async Task<Release> LatestByPageAsync(string repo, string asset)
+    {
+        try
+        {
+            using var resp = await Http.GetAsync($"https://github.com/{repo}/releases/latest", HttpCompletionOption.ResponseHeadersRead);
+            var url = resp.RequestMessage?.RequestUri?.AbsoluteUri ?? "";
+            var at = url.IndexOf("/releases/tag/", StringComparison.Ordinal);
+            if (!resp.IsSuccessStatusCode || at < 0) return null;
+            var tag = Uri.UnescapeDataString(url[(at + 14)..]);
+            return new Release(tag, tag, new List<ReleaseAsset> { new(asset, $"https://github.com/{repo}/releases/download/{tag}/{asset}", 0) }, url);
+        }
+        catch { return null; }
+    }
+
     /// Downloads a file; reports 0..1 progress when the server sends a size.
     public static async Task DownloadAsync(string url, string path, IProgress<double> progress = null)
     {

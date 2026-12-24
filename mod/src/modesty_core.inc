@@ -390,6 +390,11 @@ const char* const kRevealWordsFemale[] = {"nightlife", "_party_", "clubh_f", "mu
 std::map<uint64_t, std::string> g_modelName;   // every ped model in the list
 std::map<uint64_t, bool> g_revealing;          // model -> revealing (true) / clothed (false)
 std::vector<uint64_t> g_clothedF, g_clothedM;  // street models in normal clothes, to swap in
+std::vector<uint64_t> g_moreF, g_moreM;        // and the rest of the dressed people: shops, offices, events, missions, gangs
+// Names of dressed people whose outfit would still look wrong on a passer-by.
+const char* const kNotStreet[] = {"activewear", "beach", "sport", "fitness", "gym", "scuba", "swim", "surf", "diver", "diving", "wetsuit", "costume", "mascot", "mannequin",
+    "prisoner", "inmate", "police", "swat", "army", "military", "firefighter", "paramedic", "surgeon", "patient", "hazmat", "junkie", "homeless", "corpse", "dead", "mime", "clown",
+    "lifeguard", "yoga", "cyclist", "wrestl", "boxer", "shower", "robe", "towel", "underwear", "pajama", "pyjama", "sleep", "pool", "sauna", "massage", "spa_", "child", "kid"};
 std::vector<std::string> splitList(const std::string& s) {
     std::vector<std::string> out;
     for (std::string t : split(s, ',')) { t = trim(t); for (char& c : t) c = char(tolower(uint8_t(c))); if (!t.empty()) out.push_back(t); }
@@ -427,15 +432,21 @@ void loadModels() {
             const bool rev = !has(allow, name) && (has(extra, name) || revealingName(name));
             g_revealing[key] = rev;
             nReveal += rev;
-            if (!rev && (cat == "Ambient Female" || cat == "Ambient Male") && name.find("_casual_") != std::string::npos &&
-                name.find("activewear") == std::string::npos && name.find("beach") == std::string::npos && name.find("sport") == std::string::npos &&
-                name.find("fitness") == std::string::npos && name.find("gym") == std::string::npos)
-                (cat == "Ambient Female" ? g_clothedF : g_clothedM).push_back(key);
+            if (rev) continue;
+            bool street = true;
+            for (const char* w : kNotStreet) if (name.find(w) != std::string::npos) { street = false; break; }
+            if (!street) continue;
+            if (cat == "Ambient Female" || cat == "Ambient Male") (cat == "Ambient Female" ? g_clothedF : g_clothedM).push_back(key);
+            else if (cat == "Shops & Retail" || cat == "Service & Workers" || cat == "Food & Drink" || cat == "Tattoo & Salons" || cat == "Drivers & Transport" || cat == "Trades & Labor" ||
+                     cat == "Random Events" || cat == "Gangs" || cat == "Story Missions" || cat == "Mission & Other" || cat == "Exploration & Secrets") {
+                if (femaleName(name)) g_moreF.push_back(key);
+                else if (name.find("_m_") != std::string::npos) g_moreM.push_back(key);
+            }
         }
         fclose(f);
     }
     for (const std::string& n : extra) { const uint64_t k = modelKey(n); if (!g_modelName.count(k)) { g_modelName[k] = n; g_revealing[k] = true; ++nReveal; } }
-    logLine("modesty: %d ped models, %d revealing, %d+%d clothed to swap in", int(g_modelName.size()), nReveal, int(g_clothedF.size()), int(g_clothedM.size()));
+    logLine("modesty: %d ped models, %d revealing, dressed people to borrow from: women %d + %d, men %d + %d", int(g_modelName.size()), nReveal, int(g_clothedF.size()), int(g_moreF.size()), int(g_clothedM.size()), int(g_moreM.size()));
 }
 std::string modelHex(uint64_t m) { char b[24]; snprintf(b, sizeof b, "%016llX", (unsigned long long)m); return b; }
 std::string nameOf(uint64_t model) { auto it = g_modelName.find(model); return it != g_modelName.end() ? it->second : modelHex(model); }
