@@ -1,0 +1,6 @@
+start: Let's set it up | button Install | Not installed | row button none | You have the latest version, 6.17.1
+same: Ready to play | button Play | 6.17.1 installed, up to date | row button Reinstall | You have the latest version, 6.17.1
+newer: Ready to play | button Play | 99.0.0 installed. It's newer than this app, so there's nothing to do | row button none | You have the latest version, 6.17.1
+older: Update ready | button Update | You have 6.16.0, 6.17.1 is ready to go in | row button none | You have the latest version, 6.17.1
+after its own update: Ready to play | button Play | 6.17.1 installed, up to date | row button Reinstall | You have the latest version, 6.17.1
+new one on GitHub: Update to 99.1.0 | button Update | 6.17.1 installed, 99.1.0 is out | row button none | 99.1.0 is out. You have 6.17.1
